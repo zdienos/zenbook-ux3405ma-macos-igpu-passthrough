@@ -1,0 +1,118 @@
+--- intelfb.cpp.pre-lab	2026-11-28 14:09:46.123282342 +0800
++++ kexts/XeGfxIntelFB/intelfb.cpp	2026-11-28 14:35:52.193512201 +0800
+@@ -278,6 +278,7 @@
+     IOBufferMemoryDescriptor *fCurMem = nullptr; IOMemoryMap *fCurMap = nullptr; uint32_t *fCurKva = nullptr;
+     uint64_t fCurPte[XIFB_CUR_DIM * XIFB_CUR_DIM * 4 / 4096] = {};
+     IOSimpleLock *fCurLock = nullptr; bool fCurReady = false, fCurDdb = false, fCurOn = false;
++    bool fCurWanted = false; uint32_t fCurWhy = 1;   // <lab> memori kursor siap; PLANE_SURF terakhir yang dicatat saat menunggu
+     uint32_t rd(uint32_t o) { return fR[o / 4]; }
+     void wr(uint32_t o, uint32_t v) { fR[o / 4] = v; }
+     void waitFrame() { uint32_t a = rd(0x70040); for (int i = 0; i < 50 && rd(0x70040) == a; i++) IODelay(500); }
+@@ -288,27 +289,15 @@
+         for (unsigned i = 0; i < sizeof fCurPte / sizeof fCurPte[0]; i++) if (g[i] != fCurPte[i]) { g[i] = fCurPte[i]; chg = true; }
+         if (chg) { wr(0x101008, 1); (void)rd(0x101008); }
+     }
+-    bool curSetup() {
++    // <lab> Dipecah dua. curAlloc(): memori dan PTE kursor, sekali di start(). curArm(): hanya membaca register, boleh
++    // diulang kapan saja. Zenbook UX3405MA: framebuffer GOP (0xfec00000 + 20,7 MB = 0xfffc7000) menimpa 64 halaman
++    // kursor di 0xfffa0000, jadi curArm() baru lolos setelah XgFbMove memindahkan permukaan. IOFramebuffer menentukan
++    // haveHWCursor SEKALI di open() (getAttribute) dan format kursor sekali di postOpen() (setCursorImage uji), jadi
++    // driver harus mengaku mampu sejak boot (fCurWanted) dan menolak tiap gambar sampai curArm() lolos; gambar yang
++    // ditolak digambar IOFramebuffer sebagai kursor software, seperti kursor yang terlalu besar.
++    bool curAlloc() {
+         int off = 0;
+         if (PE_parse_boot_argn("-xeintelfbnohwc", &off, sizeof off) || !fR) return false;
+-        // Accept the GOP's framebuffer wherever the firmware put it, as long as it ends below our cursor pages. The block
+-        // is PLANE_SURF (page aligned base) for PLANE_STRIDE (64 byte units, linear) times PLANE_SIZE height (field is
+-        // height - 1, bits 31:16) bytes, the same arithmetic as fbr_target_scanned() in xg_fbreloc.h. A tiled plane has
+-        // another stride unit, so it is refused rather than guessed at. The idea of not pinning the address comes from a
+-        // public fork's 0.9.5 (a laptop whose GOP sits at 0xff600000); this check is our own.
+-        // PLANE_BUF_CFG stays pinned (start 0, end 0x7ff: all 2048 DBUF blocks): curDdb() carves the cursor's 32 blocks
+-        // out of exactly that allocation and writes plane 1 back as 0x07df0000. A different split would be overwritten
+-        // blindly. That depends on the display engine's DBUF, not on a GGTT address, so it is not machine specific here.
+-        const uint32_t surf = rd(XIFB_P1_SURF), pctl = rd(XIFB_P1_CTL);
+-        const uint64_t fbBytes = ((uint64_t)(rd(XIFB_P1_STRIDE) & 0x7ffu) * 64u) * (((rd(XIFB_P1_SIZE) >> 16) & 0xffffu) + 1u);
+-        const uint64_t fbEnd = (uint64_t)surf + ((fbBytes + 0xfffu) & ~0xfffull);
+-        const bool tiled = (pctl & (7u << 10)) != 0;                       // PLANE_CTL_TILED bits 12:10, 0 is linear
+-        const bool overlap = !fbBytes || fbEnd > XIFB_CUR_GGTT;      // the block must end at or below our 64 pages (also refuses one above)
+-        if (rd(XIFB_CUR_CTL) || !surf || (surf & 0xfffu) || tiled || overlap || rd(XIFB_P1_BUF) != 0x07ff0000u) {
+-            XIFBLOG("hw cursor off: display not as the GOP left it (cur %08x surf %08x end %llx buf %08x ctl %08x)", rd(XIFB_CUR_CTL),
+-                    surf, (unsigned long long)fbEnd, rd(XIFB_P1_BUF), pctl);
+-            return false;
+-        }
+         const size_t bytes = XIFB_CUR_DIM * XIFB_CUR_DIM * 4;
+         fCurMem = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(kernel_task, kIODirectionInOut, bytes, 0x7ffffff000ull);
+         if (!fCurMem || fCurMem->prepare() != kIOReturnSuccess) { XIFBLOG("hw cursor off: no memory"); return false; }
+@@ -322,10 +311,28 @@
+         }
+         bzero(fCurKva, bytes); __asm__ __volatile__("sfence" ::: "memory");
+         fCurLock = IOSimpleLockAlloc();
+-        fCurReady = fCurLock != nullptr;
++        return fCurLock != nullptr;
++    }
++    // Same checks as upstream 0.10's curSetup(): the firmware framebuffer (PLANE_SURF for PLANE_STRIDE x height) must end at
++    // or below our 64 pages, linear, cursor plane idle, plane 1 holding all 2048 DBUF blocks.
++    bool curArm() {
++        if (fCurReady) return true;
++        if (!fCurWanted) return false;
++        const uint32_t surf = rd(XIFB_P1_SURF), pctl = rd(XIFB_P1_CTL);
++        const uint64_t fbBytes = ((uint64_t)(rd(XIFB_P1_STRIDE) & 0x7ffu) * 64u) * (((rd(XIFB_P1_SIZE) >> 16) & 0xffffu) + 1u);
++        const uint64_t fbEnd = (uint64_t)surf + ((fbBytes + 0xfffu) & ~0xfffull);
++        const bool tiled = (pctl & (7u << 10)) != 0;
++        const bool overlap = !fbBytes || fbEnd > XIFB_CUR_GGTT;
++        if (rd(XIFB_CUR_CTL) || !surf || (surf & 0xfffu) || tiled || overlap || rd(XIFB_P1_BUF) != 0x07ff0000u) {
++            if (surf != fCurWhy) { fCurWhy = surf;   // satu baris per nilai PLANE_SURF
++                XIFBLOG("hw cursor waiting: display not as needed (cur %08x surf %08x end %llx buf %08x ctl %08x)", rd(XIFB_CUR_CTL),
++                        surf, (unsigned long long)fbEnd, rd(XIFB_P1_BUF), pctl); }
++            return false;
++        }
++        fCurReady = true;
+         XIFBLOG("hw cursor ready: %ux%u ARGB at GGTT %08x, firmware framebuffer %08x-%llx", XIFB_CUR_DIM, XIFB_CUR_DIM,
+                 XIFB_CUR_GGTT, surf, (unsigned long long)fbEnd);
+-        return fCurReady;
++        return true;
+     }
+     // the GOP gave plane 1 all 2048 DBUF blocks; the cursor takes the last 32 (i915's single-pipe cursor share)
+     void curDdb() {
+@@ -346,11 +353,11 @@
+     SInt32 fCurX = 0, fCurY = 0; bool fCurVis = false, fCurImg = false;
+ public:
+     IOReturn getAttribute(IOSelect attr, uintptr_t *value) override {
+-        if (attr == kIOHardwareCursorAttribute) { if (value) *value = fCurReady; return kIOReturnSuccess; }
++        if (attr == kIOHardwareCursorAttribute) { if (value) *value = fCurWanted; return kIOReturnSuccess; }   // <lab> mampu sejak boot
+         return IONDRVFramebuffer::getAttribute(attr, value);
+     }
+     IOReturn setCursorImage(void *img) override {
+-        if (!fCurReady) return IONDRVFramebuffer::setCursorImage(img);
++        if (!fCurWanted) return IONDRVFramebuffer::setCursorImage(img);
+         const size_t bytes = XIFB_CUR_DIM * XIFB_CUR_DIM * 4;
+         uint32_t *st = (uint32_t *)IOMalloc(bytes); if (!st) return kIOReturnNoMemory;
+         bzero(st, bytes);
+@@ -362,6 +369,8 @@
+         ci.hardwareCursorData = (UInt8 *)st;
+         bool ok = convertCursorImage(img, &d, &ci) && ci.cursorWidth && ci.cursorHeight &&
+                   ci.cursorWidth <= XIFB_CUR_DIM && ci.cursorHeight <= XIFB_CUR_DIM;
++        // <lab> uji format (testingCursor) sudah tercatat oleh convertCursorImage; gambar nyata ditolak sampai tempatnya bebas
++        if (ok && !curArm()) { IOFree(st, bytes); return kIOReturnUnsupported; }
+         if (ok) {
+             // premultiplied ARGB, rows of 256 pixels
+             for (unsigned y = 0; y < XIFB_CUR_DIM; y++)
+@@ -373,7 +382,7 @@
+             __asm__ __volatile__("sfence" ::: "memory");
+         }
+         IOFree(st, bytes);
+-        static unsigned n; if (++n <= 4) XIFBLOG("hw cursor image %u: %s %ux%u", n, ok ? "ok" : "declined", (unsigned)ci.cursorWidth, (unsigned)ci.cursorHeight);
++        static unsigned n, nd; if (ok ? ++n <= 4 : ++nd <= 2) XIFBLOG("hw cursor image %u: %s %ux%u", ok ? n : nd, ok ? "ok" : "declined", (unsigned)ci.cursorWidth, (unsigned)ci.cursorHeight);
+         if (!ok) return kIOReturnUnsupported;
+         curDdb();   // once: waits two frames, so here (thread context) and not in setCursorState
+         IOInterruptState is = IOSimpleLockLockDisableInterrupt(fCurLock);
+@@ -436,7 +445,8 @@
+                     gRegs = nullptr; fMmio = m; fR = (volatile uint32_t *)m->getVirtualAddress();
+                 }
+         }
+-        if (!curSetup()) fCurReady = false;
++        fCurWanted = curAlloc(); fCurReady = false;
++        if (fCurWanted) curArm();   // <lab> Legion: langsung siap; Zenbook: menunggu framebuffer dipindah
+         if (fR && !xifbBlOff()) {   // <backlight>
+             gBlRegs = fR;
+             XIFBLOG("backlight: PWM %s, period %u, brightness %d of %d", xifbBlFreq() ? "on" : "OFF", xifbBlFreq(), xifbBlGet(), XIFB_BL_MAX);

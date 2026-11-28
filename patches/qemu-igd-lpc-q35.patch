@@ -1,0 +1,20 @@
+diff --git a/hw/vfio/igd.c b/hw/vfio/igd.c
+index 46ad988..8d24572 100644
+--- a/hw/vfio/igd.c
++++ b/hw/vfio/igd.c
+@@ -381,8 +381,14 @@ static bool vfio_pci_igd_setup_lpc_bridge(VFIOPCIDevice *vdev, Error **errp)
+      */
+     lpc_bridge = pci_find_device(pci_device_root_bus(pdev),
+                                  0, PCI_DEVFN(0x1f, 0));
++    /*
++     * LAB PATCH (igpu-lab): with LAB_IGD_LPC_Q35=1 in the environment, allow
++     * x-igd-lpc=on on q35 by stuffing the host LPC IDs into the existing
++     * ICH9 LPC bridge, so the Intel GOP driver sees the real PCH ID.
++     */
+     if (lpc_bridge && !object_dynamic_cast(OBJECT(lpc_bridge),
+-                                           "vfio-pci-igd-lpc-bridge")) {
++                                           "vfio-pci-igd-lpc-bridge") &&
++        !getenv("LAB_IGD_LPC_Q35")) {
+         error_setg(errp,
+                    "Cannot create LPC bridge due to existing device at 1f.0");
+         return false;

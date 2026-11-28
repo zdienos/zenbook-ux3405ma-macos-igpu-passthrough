@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# macos: masuk ke macOS layar penuh lewat passthrough iGPU (lab di ~/VMs/macos/lab).
+#   macos              sesi berakselerasi (driver XeGfx + desktop di GPU Intel)
+#   macos nodriver     sesi tanpa driver iGPU (digambar CPU); keluar dengan tombol power
+#   macos 60hz         sesi berakselerasi dengan panel di 60 Hz (default 120 Hz)
+#   macos jendela      macOS di jendela biasa, KDE tetap jalan (TANPA akselerasi GPU, lebih lambat)
+#   macos cek          cek kesiapan tanpa mengubah apa pun
+#   macos log          ringkasan sesi terakhir
+# Kembali ke Linux: Apple menu > Shut Down, atau tekan tombol power sekali.
+LAB=/home/USER/VMs/macos/lab
+case "${1:-session}" in
+  session|"") shift 2>/dev/null; exec sudo "$LAB/igpu-lab.sh" session "$@" ;;
+  nodriver)   shift; exec sudo "$LAB/igpu-lab.sh" nodriver "$@" ;;
+  60hz)       shift; exec sudo PANEL_VTOTAL=3648 "$LAB/igpu-lab.sh" session "$@" ;;
+  jendela)    (setsid nohup "$LAB/start-lab-vm.sh" > /tmp/macos-jendela.log 2>&1 &); echo "macOS dibuka di jendela. Matikan lewat Apple > Shut Down." ;;
+  cek)        exec "$LAB/igpu-lab.sh" preflight ;;
+  log)        grep -vE 'menunggu guest mati' "$LAB/logs/latest/host.log" | tail -25 ;;
+  *)          sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

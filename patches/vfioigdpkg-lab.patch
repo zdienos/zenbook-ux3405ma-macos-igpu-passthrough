@@ -1,0 +1,182 @@
+diff --git a/IgdAssignmentDxe/IgdAssignment.c b/IgdAssignmentDxe/IgdAssignment.c
+index bd0fbbf..8795601 100644
+--- a/IgdAssignmentDxe/IgdAssignment.c
++++ b/IgdAssignmentDxe/IgdAssignment.c
+@@ -16,6 +16,8 @@
+ #include <IndustryStandard/Pci22.h>
+ #include <Library/BaseMemoryLib.h>
+ #include <Library/DebugLib.h>
++#include <Library/IoLib.h>
++#include <Library/PciLib.h>
+ #include <Library/PrintLib.h>
+ #include <Library/QemuFwCfgLib.h>
+ #include <Library/UefiBootServicesTableLib.h>
+@@ -525,6 +527,117 @@ PciIoNotify (
+ 
+   @return                    Error codes propagated from underlying functions.
+ **/
++//
++// igpu-lab: optional panel refresh change. QEMU passes "-fw_cfg name=opt/igpu-lab/vtotal,string=<lines>"; at
++// ExitBootServices (after the Intel GOP has set its final mode, before the OS starts) the vertical total of
++// transcoder A is rewritten, keeping pixel clock and htotal. Zenbook UX3405MA: GOP picks 120 Hz, 3648 lines = 60 Hz
++// (the EDID preferred timing). Nothing is touched when the pipe is off, VRR is enabled or the value is implausible.
++//
++#define LAB_FW_CFG_VTOTAL  "opt/igpu-lab/vtotal"
++STATIC UINT32     mLabVtotal;
++STATIC EFI_EVENT  mLabExitBsEvent;
++
++STATIC
++VOID
++EFIAPI
++LabSetVtotalOnExitBs (
++  IN EFI_EVENT  Event,
++  IN VOID       *Context
++  )
++{
++  UINT64  Bar;
++  UINT32  Conf, Vt, Vb, Vrr, Active, Total;
++
++  if (PciRead16 (PCI_LIB_ADDRESS (0, 2, 0, 0x00)) != 0x8086) {
++    return;
++  }
++  if (PciRead8 (PCI_LIB_ADDRESS (0, 2, 0, 0x0B)) != 0x03) {
++    return;   // not a display controller
++  }
++  Bar = PciRead32 (PCI_LIB_ADDRESS (0, 2, 0, 0x10));
++  if ((Bar & BIT0) != 0) {
++    return;   // I/O BAR
++  }
++  if ((Bar & 0x6) == 0x4) {   // 64-bit memory BAR: upper half in the next register
++    Bar |= LShiftU64 (PciRead32 (PCI_LIB_ADDRESS (0, 2, 0, 0x14)), 32);
++  }
++  Bar &= ~0xFULL;
++  if (Bar == 0 || (PciRead16 (PCI_LIB_ADDRESS (0, 2, 0, 0x04)) & BIT1) == 0) {
++    return;
++  }
++  Conf = MmioRead32 ((UINTN)Bar + 0x70008);
++  Vt   = MmioRead32 ((UINTN)Bar + 0x6000C);
++  Vb   = MmioRead32 ((UINTN)Bar + 0x60010);
++  Vrr  = MmioRead32 ((UINTN)Bar + 0x60420);
++  Active = (Vt & 0xFFFF) + 1;
++  Total  = (Vt >> 16) + 1;
++  DEBUG ((DEBUG_ERROR, "igpu-lab: ExitBootServices: pipe A conf %08x vtotal %u active %u vblank %08x vrr %08x, want %u\n",
++    Conf, Total, Active, Vb, Vrr, mLabVtotal));
++  if ((Conf & BIT31) == 0 || mLabVtotal <= Active || mLabVtotal > 8192) {
++    DEBUG ((DEBUG_ERROR, "igpu-lab: vtotal left unchanged\n"));
++    return;
++  }
++  if ((Vrr & BIT31) != 0) {
++    //
++    // The GOP drives the panel with the VRR timing generator at a fixed rate (Zenbook UX3405MA: VRR_CTL A0000017,
++    // 120 Hz): the frame length is VMAX/VMIN/FLIPLINE (each "lines - 1"), not VTOTAL. Fixed rate = all three equal,
++    // as i915's intel_vrr_set_fixed_rr_timings does. Raising: VMAX first, then FLIPLINE, then VMIN.
++    //
++    UINT32  Vmax, Vmin, Flip;
++
++    Vmax = MmioRead32 ((UINTN)Bar + 0x60424);
++    Vmin = MmioRead32 ((UINTN)Bar + 0x60434);
++    Flip = MmioRead32 ((UINTN)Bar + 0x60438);
++    DEBUG ((DEBUG_ERROR, "igpu-lab: VRR timing generator: vmax %08x vmin %08x flipline %08x\n", Vmax, Vmin, Flip));
++    if ((Vmax & 0xFFFFF) != (Vmin & 0xFFFFF) || (Vmax & 0xFFFFF) + 1 == mLabVtotal) {
++      DEBUG ((DEBUG_ERROR, "igpu-lab: not a fixed rate (or already there): vtotal left unchanged\n"));
++      return;
++    }
++    MmioWrite32 ((UINTN)Bar + 0x60424, (Vmax & ~0xFFFFFu) | (mLabVtotal - 1));
++    MmioWrite32 ((UINTN)Bar + 0x60438, (Flip & ~0xFFFFFu) | (mLabVtotal - 1));
++    MmioWrite32 ((UINTN)Bar + 0x60434, (Vmin & ~0xFFFFFu) | (mLabVtotal - 1));
++    DEBUG ((DEBUG_ERROR, "igpu-lab: vtotal %u -> %u via VRR (readback vmax %08x vmin %08x flipline %08x)\n",
++      (Vmax & 0xFFFFF) + 1, mLabVtotal, MmioRead32 ((UINTN)Bar + 0x60424), MmioRead32 ((UINTN)Bar + 0x60434),
++      MmioRead32 ((UINTN)Bar + 0x60438)));
++    return;
++  }
++  if (mLabVtotal == Total) {
++    DEBUG ((DEBUG_ERROR, "igpu-lab: vtotal left unchanged\n"));
++    return;
++  }
++  MmioWrite32 ((UINTN)Bar + 0x60010, ((mLabVtotal - 1) << 16) | (Vb & 0xFFFF));
++  MmioWrite32 ((UINTN)Bar + 0x6000C, ((mLabVtotal - 1) << 16) | (Vt & 0xFFFF));
++  DEBUG ((DEBUG_ERROR, "igpu-lab: vtotal %u -> %u (readback %08x)\n", Total, mLabVtotal,
++    MmioRead32 ((UINTN)Bar + 0x6000C)));
++}
++
++STATIC
++VOID
++LabRegisterVtotal (
++  VOID
++  )
++{
++  FIRMWARE_CONFIG_ITEM  Item;
++  UINTN                 Size, Index;
++  CHAR8                 Text[9];
++
++  if (EFI_ERROR (QemuFwCfgFindFile (LAB_FW_CFG_VTOTAL, &Item, &Size)) || Size == 0 || Size > 8) {
++    return;
++  }
++  QemuFwCfgSelectItem (Item);
++  QemuFwCfgReadBytes (Size, Text);
++  mLabVtotal = 0;
++  for (Index = 0; Index < Size && Text[Index] >= '0' && Text[Index] <= '9'; Index++) {
++    mLabVtotal = mLabVtotal * 10 + (UINT32)(Text[Index] - '0');
++  }
++  if (mLabVtotal == 0) {
++    return;
++  }
++  if (!EFI_ERROR (gBS->CreateEvent (EVT_SIGNAL_EXIT_BOOT_SERVICES, TPL_CALLBACK, LabSetVtotalOnExitBs, NULL, &mLabExitBsEvent))) {
++    DEBUG ((DEBUG_ERROR, "igpu-lab: will set vtotal %u at ExitBootServices\n", mLabVtotal));
++  }
++}
++
+ EFI_STATUS
+ EFIAPI
+ IgdAssignmentEntry (
+@@ -588,6 +701,8 @@ IgdAssignmentEntry (
+     goto ClosePciIoEvent;
+   }
+ 
++  LabRegisterVtotal ();
++
+   return EFI_SUCCESS;
+ 
+ ClosePciIoEvent:
+diff --git a/IgdAssignmentDxe/IgdAssignment.inf b/IgdAssignmentDxe/IgdAssignment.inf
+index e67b742..75ad454 100644
+--- a/IgdAssignmentDxe/IgdAssignment.inf
++++ b/IgdAssignmentDxe/IgdAssignment.inf
+@@ -34,6 +34,9 @@
+ [LibraryClasses]
+   BaseMemoryLib
+   DebugLib
++  IoLib
++  PciLib
++  BaseLib
+   PrintLib
+   QemuFwCfgLib
+   UefiBootServicesTableLib
+diff --git a/VfioIgdPkg.dsc b/VfioIgdPkg.dsc
+index e354e25..215795d 100644
+--- a/VfioIgdPkg.dsc
++++ b/VfioIgdPkg.dsc
+@@ -39,7 +39,10 @@
+   UefiRuntimeServicesTableLib|MdePkg/Library/UefiRuntimeServicesTableLib/UefiRuntimeServicesTableLib.inf
+   UefiDriverEntryPoint|MdePkg/Library/UefiDriverEntryPoint/UefiDriverEntryPoint.inf
+   QemuFwCfgLib|OvmfPkg/Library/QemuFwCfgLib/QemuFwCfgDxeLib.inf
+-  HobLib|MdeModulePkg/Library/BaseHobLibNull/BaseHobLibNull.inf
++  # igpu-lab: HobLib asli (yang Null meng-ASSERT begitu DEBUG diaktifkan)
++  HobLib|MdePkg/Library/DxeHobLib/DxeHobLib.inf
++  UefiLib|MdePkg/Library/UefiLib/UefiLib.inf
++  DevicePathLib|MdePkg/Library/UefiDevicePathLib/UefiDevicePathLib.inf
+   MemDebugLogLib|OvmfPkg/Library/MemDebugLogLib/MemDebugLogLibNull.inf
+ 
+ [LibraryClasses.common.DXE_DRIVER]
+@@ -55,6 +58,11 @@
+ # Components Section - list of all EDK II Modules needed by this Platform.
+ #
+ ################################################################################
++[PcdsFixedAtBuild]
++  # igpu-lab: semua pesan DEBUG ke serial
++  gEfiMdePkgTokenSpaceGuid.PcdDebugPropertyMask|0x2F
++  gEfiMdePkgTokenSpaceGuid.PcdDebugPrintErrorLevel|0x8000004F
++
+ [Components]
+   VfioIgdPkg/PlatformGopPolicy/PlatformGopPolicy.inf
+   VfioIgdPkg/IgdAssignmentDxe/IgdAssignment.inf

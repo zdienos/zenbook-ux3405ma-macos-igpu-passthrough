@@ -1,0 +1,20 @@
+Licences in this repository
+
+Scripts, tools and documentation written for this repository (host/, guest/ except as noted, docs/, opencore/ config)
+are under the BSD 2-Clause licence in LICENSE.
+
+Files that come from, or change, other projects keep the licence of that project:
+
+  src/xeintelfb-lab/intelfb.cpp, patches/xeintelfb-hwcursor-retry.patch, patches/xeintelfb-auxbacklight.patch
+      kexts/XeGfxIntelFB of WTLIntelGfx (https://github.com/watchthelight-labs/WTLIntelGfx), BSD 2-Clause,
+      Copyright (c) 2026, watchthelight, with samwu07's bootvram/VBL/backlight changes
+      (https://github.com/samwu07/xegfx-thinkbook14plus-mtl, BSD 2-Clause, Copyright (c) 2026, samwu07).
+  patches/xgfbmove-margin.patch, guest/fps-gaps.c, opencore/SSDT-PNLF.*,
+  parts of guest/guest-desktop-on.sh
+      from or adapted from samwu07/xegfx-thinkbook14plus-mtl, BSD 2-Clause, Copyright (c) 2026, samwu07.
+  patches/qemu-igd-lpc-q35.patch
+      changes QEMU (https://www.qemu.org), GPL-2.0-or-later.
+  patches/vfioigdpkg-lab.patch
+      changes VfioIgdPkg (https://github.com/tomitamoeko/VfioIgdPkg); see that repository for its licence.
+
+No third-party binaries are included: no Intel GOP driver, no vendor BIOS, no kexts.

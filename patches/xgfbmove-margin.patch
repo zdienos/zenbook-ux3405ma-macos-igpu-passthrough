@@ -1,0 +1,24 @@
+--- xegfx/samwu/repo/metal-stack/xgfbmove/fbreloc_core.h	2026-11-27 22:12:00.837211461 +0800
++++ xegfx/xgfbmove-lab/fbreloc_core.h	2026-11-27 22:59:28.613696170 +0800
+@@ -30,6 +30,7 @@
+ #define REG_GFX_FLSH_CNTL	0x101008u	/* GFX_FLSH_CNTL_GEN6: GGTT TLB flush */
+ #define GSM_OFFSET		0x800000u	/* GGTT entries live at BAR0 + 8 MiB, 8 bytes each */
+ #define GUC_GGTT_TOP		0xfee00000u
++#define FBR_HIGH_MARGIN		0x10000000ull	/* 256 MiB */
+ #define GGTT_SIZE		0x100000000ull
+ #define FB_MAX_SIZE		0x4000000ull	/* 64 MiB: anything larger is a misread */
+ 
+@@ -164,7 +165,12 @@
+ 	if (stride == 0 || size > FB_MAX_SIZE || (u64)surf + size > GGTT_SIZE)
+ 		return r->status = FBR_BAD_SIZE;
+ 	r->pages = (u32)((size + 0xfff) >> 12);
+-	if ((u64)surf + size <= GUC_GGTT_TOP)
++	/*
++	 * igpu-lab: i915 pins rings and GuC objects PIN_HIGH just below GUC_GGTT_TOP, so a surface that merely ENDS
++	 * below the top can still collide (Zenbook UX3405MA in QEMU: 800x600 GOP surface at 0xFEC00000, XeGfx stage 4
++	 * reserve -28). Move anything that reaches into the last FBR_HIGH_MARGIN below the top.
++	 */
++	if ((u64)surf + size <= GUC_GGTT_TOP - FBR_HIGH_MARGIN)
+ 		return r->status = FBR_NOT_NEEDED;
+ 	src = surf >> 12;
+ 	for (i = 0; i < r->pages; i++)
