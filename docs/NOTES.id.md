@@ -412,6 +412,25 @@ semua = live 8; jawaban tercatat di gfx-history.log). Konfirmasi sesi kini mener
   XgFbMove, kecerahan DP AUX, catatan wsmark dan artefak tutup-jendela).
 - Belum dikirim: patch QEMU (`x-igd-lpc` di q35) ke milis QEMU, patch VfioIgdPkg ke repo-nya.
 
+**28 Nov 19:30, suara Linux hilang setelah sesi:** KDE hanya menampilkan "Dummy Output". Kartu ALSA (`sof-hda-dsp`) dan driver
+`sof-audio-pci-intel-mtl` sudah terpasang kembali dengan benar; yang salah profil kartu di WirePlumber = "off" (kartu muncul
+lagi sebelum UCM siap). `systemctl --user restart wireplumber pipewire pipewire-pulse` langsung memulihkan sink Speaker, tanpa
+reboot. `igpu-lab.sh` kini me-restart WirePlumber pengguna 12 dtk setelah display-manager dinyalakan lagi (belum teruji dalam
+sesi). Pesan `cs35l41-hda ... Cannot Initialize Firmware. Error: -2` di dmesg host muncul setiap rebind; pengaruhnya ke suara
+speaker belum diperiksa.
+
+**28 Nov 19:20-19:30, suara speaker pelan setelah sesi (TERPECAHKAN untuk uji, belum teruji dalam sesi):** pengguna: setelah
+reboot suara lebih besar daripada setelah sesi macOS. Sebab: dua penguat speaker Cirrus CS35L41 (SPI, `spi1-CSC3551:00-
+cs35l41-hda.0/.1`) kehilangan firmware + penyetelan saat kartu suara hanya dilepas-pasang: "Unable to find firmware and
+tuning ... reverting to dsp bypass", `FW EN: 0`. Boot normal: firmware `cirrus/cs35l41-dsp1-spk-prot-10431a63*`, "Calibration
+applied", "Gain: 19", `FW EN: 1`. Uji `lab/uji-audio-rebind.sh` (dijalankan pengguna dengan sudo): A = lepas-pasang kartu saja
+-> penguat kanan `FW EN: 0` (tereproduksi); B = lepas kartu, lepas-pasang kedua penguat di `/sys/bus/spi/drivers/cs35l41-hda`,
+pasang kartu -> `FW EN: 1` di keduanya, pengguna mengonfirmasi suara sebesar setelah reboot. (Saat B, melepas penguat yang
+sudah gagal memunculkan WARN kernel "IRQ sync failed to resume"; hasil akhirnya tetap benar.)
+`igpu-lab.sh` kini melakukan urutan B saat mengembalikan suara (penguat dilepas-pasang selagi kartu belum terpasang), lalu
+restart WirePlumber 12 dtk kemudian. Periksa setelah sesi: `journalctl -k -b | grep "FW EN"` harus berakhir `FW EN: 1` dua kali.
+Perbaikan manual tanpa reboot: `sudo bash ~/VMs/macos/lab/uji-audio-rebind.sh`.
+
 ## 10. Aturan kerja untuk sesi berikutnya
 
 - **Uji dulu tanpa passthrough.** Setiap perubahan ROM atau firmware diuji dengan ROM di perangkat tiruan

@@ -27,6 +27,9 @@ Works:
 - Brightness of the OLED panel: the macOS slider, kept across restarts.
 - Restart from inside macOS; the driver is loaded again without the host's help.
 - Clean return to the Linux desktop on Shut Down or on the power button.
+- Host sound after a session: the script re-probes the two CS35L41 speaker amplifiers before rebinding the sound card
+  (otherwise they come back without firmware and tuning, and the speakers are quieter until a reboot) and restarts
+  WirePlumber. Proven with `host/uji-audio-rebind.sh`; not yet through a full session.
 
 Does not work, or not yet:
 

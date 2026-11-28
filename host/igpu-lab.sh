@@ -266,11 +266,25 @@ restore_igpu() {
     grep -q 'frame buffer' "$v/name" 2>/dev/null && sysw "$v/bind" 1
   done
   if [[ -f "$STATE/audio.driver" && "$(drv "$AUDIO")" == none ]]; then
+    # Penguat speaker CS35L41 (SPI) kehilangan firmware/penyetelan kalau kartu suara hanya dipasang lagi ("Unable to find
+    # firmware and tuning", FW EN: 0 -> speaker lebih pelan sampai reboot). Terbukti 28 Nov 19:22 (uji-audio-rebind.sh):
+    # lepas-pasang kedua penguat SELAGI kartu suara belum terpasang, baru pasang kartunya -> FW EN: 1 di keduanya.
+    local amp ampd=/sys/bus/spi/drivers/cs35l41-hda
+    if [[ -d "$ampd" ]]; then
+      for amp in /sys/bus/spi/devices/*cs35l41-hda.*; do [[ -e "$amp/driver" ]] && sysw "$ampd/unbind" "$(basename "$amp")"; done
+      sleep 1
+      for amp in /sys/bus/spi/devices/*cs35l41-hda.*; do [[ -e "$amp" && ! -e "$amp/driver" ]] && sysw "$ampd/bind" "$(basename "$amp")"; done
+      sleep 2
+    fi
     sysw "/sys/bus/pci/drivers/$(cat "$STATE/audio.driver")/bind" "$AUDIO" || sysw /sys/bus/pci/drivers_probe "$AUDIO"
     rm -f "$STATE/audio.driver"
   fi
 
   systemctl start display-manager 2>/dev/null
+  # Kartu suara kembali ke ALSA, tapi WirePlumber sering memilih profil "off" (hanya "Dummy Output" di KDE) karena kartunya
+  # muncul sebelum UCM siap. Restart WirePlumber milik pengguna beberapa detik kemudian memunculkan lagi speaker.
+  local ouid; ouid="$(id -u "$OWNER" 2>/dev/null)"
+  [[ -n "$ouid" && -S "/run/user/$ouid/bus" ]] && setsid nohup bash -c "sleep 12; runuser -u '$OWNER' -- env XDG_RUNTIME_DIR=/run/user/$ouid systemctl --user restart wireplumber" >/dev/null 2>&1 &
   sleep 5
   if [[ $okgpu == 1 ]] && systemctl is-active -q display-manager; then
     log "Layar seharusnya sudah kembali."
