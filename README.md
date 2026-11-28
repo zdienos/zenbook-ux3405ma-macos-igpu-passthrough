@@ -29,7 +29,7 @@ Works:
 - Clean return to the Linux desktop on Shut Down or on the power button.
 - Host sound after a session: the script re-probes the two CS35L41 speaker amplifiers before rebinding the sound card
   (otherwise they come back without firmware and tuning, and the speakers are quieter until a reboot) and restarts
-  WirePlumber. Proven with `host/uji-audio-rebind.sh`; not yet through a full session.
+  WirePlumber from a systemd timer.
 
 Does not work, or not yet:
 
@@ -38,6 +38,8 @@ Does not work, or not yet:
   plugin switch that was tried.
 - The login window first comes up on the software path for about 20 seconds, then WindowServer restarts on the GPU.
 - Sound. The keyboard's brightness keys.
+- The webcam (USB, UVC) through QEMU's `usb-host`: macOS recognises it and switches it on, but no video arrives, on
+  the emulated xHCI and EHCI alike. Passthrough is off by default (`CAMERA=3277:0055` turns it on).
 - The resolution list in System Settings is gone since the panel reports as built-in (`dispmode` still switches modes).
 
 ## What was needed on this machine

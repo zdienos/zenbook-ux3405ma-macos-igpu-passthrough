@@ -11,6 +11,7 @@ echo "== kursor hardware (XeGfxIntelFB) =="; sudo dmesg | grep -i "hw cursor" | 
 echo "== kecerahan (XeGfxIntelFB) =="; sudo dmesg | grep -i "backlight" | tail -24 | cut -c1-220; sysctl debug.xeintelfb_brightness debug.xeintelfb_dpcd 2>&1; cat /Library/XeGfx/brightness-pref 2>/dev/null
 echo "-- display di ioreg --"; ioreg -r -c IODisplay -w0 2>/dev/null | grep -E "^[ |]*\+-o|IODisplayParameters|IOClass|DisplayProductID|AppleSense|IODisplayConnectFlags" | cut -c1-400 | head -20
 ioreg -w0 -l 2>/dev/null | grep -E "\+-o .*(XeGfxBacklight|AppleBacklightDisplay|AppleDisplay|IODisplayConnect|PNLF|XeGfxIntelFramebuffer|NVAccelFB|NMX[A-Za-z]*FB)" | cut -c1-200 | head -20
+echo "== kamera =="; system_profiler SPCameraDataType 2>/dev/null | grep -E "Model ID|Unique ID|:$" | head -6; ioreg -p IOUSB -w0 2>/dev/null | grep -i -E "webcam|camera|UVC" | cut -c1-120 | head -3
 echo "== zero-copy flip =="; cat "$R/xeflip.log" 2>/dev/null | tail -12
 echo "== mode layar =="; U=$(stat -f %Su /dev/console); sudo launchctl asuser "$(id -u "$U")" sudo -u "$U" /usr/local/bin/dispmode list 2>&1 | head -24
 echo "== daftar izin =="; cat /Library/GPUBundles/nvmtl-allow.txt 2>/dev/null

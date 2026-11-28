@@ -23,6 +23,7 @@ VMDIR="$(dirname "$LAB")"
 
 IGD="${IGD:-0000:00:02.0}"
 AUDIO="${AUDIO:-0000:00:1f.3}"            # pakai komponen i915 (HDMI audio); dilepas dulu
+CAMERA_BUS="${CAMERA_BUS:-ehci}"; CAMERA="${CAMERA-}"   # webcam USB TIDAK diteruskan (default sejak 28 Nov: usb-host tak mengalirkan videonya). Coba lagi: CAMERA=3277:0055
 QEMU="${QEMU:-$LAB/qemu/bin/qemu-system-x86_64}"
 BASE_DISK="${BASE_DISK:-$VMDIR/mac_hdd_ng.img}"
 LAB_DISK="${LAB_DISK:-$LAB/disk-overlay.qcow2}"
@@ -226,13 +227,28 @@ input_start() {
   else log "PERINGATAN: touchpad tidak bisa diteruskan (lihat input.log)"; fi
   printf '%s\n' "${nodes[@]}" > "$STATE/input.nodes"
   chown "$OWNER" "${nodes[@]}" 2>/dev/null
+  # Webcam: perangkat USB standar (UVC), diteruskan apa adanya (usb-host). Linux kehilangan kameranya selama sesi dan
+  # mendapatkannya lagi saat QEMU berhenti. Gagal membukanya tidak menggagalkan sesi.
+  rm -f "$STATE/usb.nodes"
+  if [[ "$SESSION" == 1 && -n "$CAMERA" ]]; then
+    local d v="${CAMERA%%:*}" pr="${CAMERA##*:}" un=""
+    for d in /sys/bus/usb/devices/*; do
+      [[ -f "$d/idVendor" && "$(cat "$d/idVendor")" == "$v" && "$(cat "$d/idProduct")" == "$pr" ]] || continue
+      un="$(printf '/dev/bus/usb/%03d/%03d' "$(cat "$d/busnum")" "$(cat "$d/devnum")")"; break
+    done
+    if [[ -n "$un" && -e "$un" ]]; then
+      chown "$OWNER" "$un" && echo "$un" > "$STATE/usb.nodes"
+      INPUT_ARGS+=(-device "usb-host,vendorid=0x$v,productid=0x$pr,bus=${CAMERA_BUS:-ehci}.0,id=cam0"); log "Kamera: $CAMERA ($un) -> macOS lewat ${CAMERA_BUS:-ehci}"
+    else log "Kamera $CAMERA tidak ditemukan; dilewati"; fi
+  fi
 }
 
 input_stop() {
   local p n
   for p in $(cat "$STATE/input.pids" 2>/dev/null); do kill "$p" 2>/dev/null; done
   for n in $(cat "$STATE/input.nodes" 2>/dev/null); do [[ -e "$n" ]] && chown root:input "$n" 2>/dev/null; done
-  rm -f "$STATE/input.pids" "$STATE/input.nodes" "$STATE/tp.ready"
+  for n in $(cat "$STATE/usb.nodes" 2>/dev/null); do [[ -e "$n" ]] && chown root:root "$n" 2>/dev/null; done
+  rm -f "$STATE/input.pids" "$STATE/input.nodes" "$STATE/tp.ready" "$STATE/usb.nodes"
 }
 
 restore_igpu() {
@@ -284,7 +300,10 @@ restore_igpu() {
   # Kartu suara kembali ke ALSA, tapi WirePlumber sering memilih profil "off" (hanya "Dummy Output" di KDE) karena kartunya
   # muncul sebelum UCM siap. Restart WirePlumber milik pengguna beberapa detik kemudian memunculkan lagi speaker.
   local ouid; ouid="$(id -u "$OWNER" 2>/dev/null)"
-  [[ -n "$ouid" && -S "/run/user/$ouid/bus" ]] && setsid nohup bash -c "sleep 12; runuser -u '$OWNER' -- env XDG_RUNTIME_DIR=/run/user/$ouid systemctl --user restart wireplumber" >/dev/null 2>&1 &
+  # Lewat timer systemd, bukan proses latar: unit pekerja ini (systemd-run --collect) membunuh semua anaknya saat selesai,
+  # jadi `setsid nohup ... sleep 12` tidak pernah sampai (terbukti 28 Nov 19:33: tidak ada restart, KDE "Dummy Output").
+  [[ -n "$ouid" && -S "/run/user/$ouid/bus" ]] && systemd-run -q --collect --on-active=12 --unit="igpu-lab-audio-$$" \
+    /usr/bin/runuser -u "$OWNER" -- /usr/bin/env "XDG_RUNTIME_DIR=/run/user/$ouid" /usr/bin/systemctl --user restart wireplumber pipewire pipewire-pulse 2>/dev/null
   sleep 5
   if [[ $okgpu == 1 ]] && systemctl is-active -q display-manager; then
     log "Layar seharusnya sudah kembali."
@@ -456,6 +475,8 @@ run_vm() {
           T=20 gssh "sudo mkdir -p /Library/XeGfx/lab && sudo tee /Library/XeGfx/lab/.new > /dev/null && sudo mv -f /Library/XeGfx/lab/.new /Library/XeGfx/lab/$(basename "$f")" < "$LAB/$f" 2>/dev/null
         done
       fi
+      # autostart memakai salinan skrip dari sesi lalu, jadi `gfx` terbaru dipasang langsung di sini
+      T=15 gssh 'sudo mkdir -p /usr/local/bin && sudo tee /usr/local/bin/.gfx.new > /dev/null && sudo chmod 755 /usr/local/bin/.gfx.new && sudo mv -f /usr/local/bin/.gfx.new /usr/local/bin/gfx' < "$LAB/guest-tools/gfx" 2>/dev/null
       T=10 gssh 'sudo tail -40 /Library/XeGfx/lab/autostart.log 2>/dev/null' > "$VDIR/guest-autostart$sfx.log" 2>/dev/null
       case "$auto" in
         done)
@@ -481,7 +502,7 @@ run_vm() {
     fi
     log "Panel: $(strings "$VDIR/serial.log" | grep 'igpu-lab: vtotal' | tail -1 | cut -c1-120)"
     log "Sesi interaktif berjalan (SSH: $have_ssh). Berakhir saat: macOS di-Shut Down, tombol power ditekan, atau ${SESSION_MAX}s."
-    local tick=0 boot0="" bootn="" nreboot=0
+    local tick=0 boot0="" bootn="" nreboot=0 req="" cv="" cp=""
     # penanda di /var/run (dikosongkan macOS tiap boot): hilang = guest sudah boot ulang
     [[ $have_ssh == 1 ]] && T=8 gssh 'sudo touch /var/run/igpu-lab-loaded && echo ada' 2>/dev/null | grep -q ada && boot0=1
     while alive && [[ ! -e "$STATE/stop" ]] && (( SECONDS - t0 < SESSION_MAX )); do
@@ -499,6 +520,22 @@ run_vm() {
       if [[ $have_ssh == 1 && "$SESSION_DESKTOP" == 1 ]] && (( tick % 60 == 45 )); then
         ( T=50 gssh 'bash -s' < "$LAB/guest-desktop-report.sh" > "$VDIR/.report.tmp" 2>&1 && mv -f "$VDIR/.report.tmp" "$VDIR/guest-desktop-report.log" ) &
         ( T=40 gssh 'sudo tail -c 4000000 /tmp/nvmtl.log' > "$VDIR/.nvmtl.tmp" 2>/dev/null && mv -f "$VDIR/.nvmtl.tmp" "$VDIR/nvmtl.log" ) &
+      fi
+      # Permintaan dari guest (`gfx kamera ...` menulis berkas ini): pindahkan kamera ke pengendali USB lain tanpa
+      # mengakhiri sesi, lewat monitor QEMU. xhci: 28 Nov 19:28 dikenali macOS tapi tanpa gambar (isokron).
+      if [[ $have_ssh == 1 && -n "$CAMERA" ]] && (( tick % 5 == 2 )); then
+        req=$(T=5 gssh 'f=/Library/XeGfx/desktop/lab-last/host-request; [ -f $f ] && { cat $f; rm -f $f; }' 2>/dev/null)
+        case "$req" in
+          "cam xhci"|"cam ehci"|"cam ehci-besar"|"cam off")
+            hmp "device_del cam0"; sleep 2
+            cv="${CAMERA%%:*}"; cp="${CAMERA##*:}"
+            case "$req" in
+              "cam xhci")       hmp "device_add usb-host,vendorid=0x$cv,productid=0x$cp,bus=xhci.0,id=cam0" ;;
+              "cam ehci")       hmp "device_add usb-host,vendorid=0x$cv,productid=0x$cp,bus=ehci.0,id=cam0" ;;
+              "cam ehci-besar") hmp "device_add usb-host,vendorid=0x$cv,productid=0x$cp,bus=ehci.0,id=cam0,isobufs=32,isobsize=64" ;;
+            esac
+            log "Kamera: permintaan guest '$req' dijalankan" ;;
+        esac
       fi
       # riwayat gfx kecil: ambil tiap 10 detik supaya hasil uji terakhir tidak hilang saat Shut Down
       if [[ $have_ssh == 1 && "$SESSION_DESKTOP" == 1 ]] && (( tick % 10 == 7 )); then
@@ -584,7 +621,7 @@ case "${1:-}" in
       read -r -p "Ketik YA untuk lanjut: " a; [[ "$a" == YA ]] || die "dibatalkan"
     fi
     envs=(); for v in PANEL_VTOTAL DIAG SESSION SESSION_DESKTOP SESSION_DRIVER SESSION_MAX HOLD_SECS VARIANTS IGD_ROM IGD AUDIO QEMU BASE_DISK LAB_DISK LAB_OC LAB_VARS OVMF_CODE SSH_KEY GUEST_TEST RAM SMP \
-                      PCORES MAC HW_UUID SSH_PORT VNC PHYS_BITS BOOT_TIMEOUT BOOT_WAIT GUEST_TIMEOUT \
+                      CAMERA CAMERA_BUS PCORES MAC HW_UUID SSH_PORT VNC PHYS_BITS BOOT_TIMEOUT BOOT_WAIT GUEST_TIMEOUT \
                       TOTAL_TIMEOUT AUTO_REBOOT PICKER_DELAY PICKER_KEYS; do envs+=(--setenv="$v=${!v}"); done
     systemd-run -q --unit="$UNIT" --collect "${envs[@]}" "$LAB/igpu-lab.sh" _worker \
       || die "gagal memulai unit $UNIT"

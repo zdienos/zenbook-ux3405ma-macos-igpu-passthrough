@@ -137,6 +137,7 @@ sudo tee /usr/local/bin/gfx > /dev/null <<'EOX'
 #   gfx tangkap [detik]    UJI PENDEK: apakah frame tampil sebelum GPU selesai (wsmark off lalu on)
 #   gfx terang [persen]    kecerahan panel (mis. gfx terang 30, gfx terang +10); diingat antar-sesi
 #   gfx tutup              UJI PENDEK: artefak saat menutup jendela, 4 tahap sakelar
+#   gfx kamera <cara>      webcam lewat ehci | ehci-besar | xhci | off (uji mana yang memberi gambar)
 #   gfx wsmark on|off      on = jalur cepat (tanda selesai), off = WindowServer menunggu tiap komposit (default lab)
 #   gfx clflush on|off     flush cache CPU sebelum frame disalin
 #   gfx live <angka>       sakelar plugin: 1 tunggu blit, 2 compute, 4 render, 8 semua, 1024 hitung balapan; 0 = mati
@@ -244,6 +245,11 @@ case "${1:-status}" in
     t "4-tunggu-semua"   0 0 8 1 1
     normal; trap - INT; note "TUTUP selesai: $(state)"
     echo "Tersimpan. Tunggu 15 detik, matikan macOS seperti biasa, lalu bilang 'cek log lab'."; exit 0 ;;
+  kamera)
+    # pindahkan webcam ke pengendali USB virtual lain (dikerjakan Linux dalam ~5 detik): gfx kamera ehci|ehci-besar|xhci|off
+    case "${2:-}" in xhci|ehci|ehci-besar|off) ;; *) echo "pakai: gfx kamera ehci | ehci-besar | xhci | off"; system_profiler SPCameraDataType 2>/dev/null | grep -E "Model ID" ; exit 2;; esac
+    echo "cam $2" > "$R/host-request"; note "kamera: minta $2"
+    echo "Diminta: kamera lewat $2. Tutup Photo Booth, tunggu 10 detik, lalu buka lagi."; exit 0 ;;
   tangkap)
     # apakah frame sampai ke panel sebelum GPU selesai? wsmark off (pembanding) lalu on; lihat guest-tools/wscap.c
     N=${2:-20}; [ -x /usr/local/bin/wscap ] || { echo "wscap belum terpasang"; exit 1; }
@@ -280,7 +286,7 @@ case "${1:-status}" in
     echo "Selesai, setelan sudah kembali ke default. Hasil tersimpan; matikan macOS seperti biasa lalu bilang 'cek log lab'."
     exit 0 ;;
   status|"") ;;
-  *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
 state
 sysctl debug.nvaccel_surface_gpu_timeouts debug.nvaccel_iop_ok_h4 debug.nvaccel_iop_fail debug.nvaccel_iop_copy_us 2>&1

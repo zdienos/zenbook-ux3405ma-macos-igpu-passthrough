@@ -431,6 +431,51 @@ sudah gagal memunculkan WARN kernel "IRQ sync failed to resume"; hasil akhirnya 
 restart WirePlumber 12 dtk kemudian. Periksa setelah sesi: `journalctl -k -b | grep "FW EN"` harus berakhir `FW EN: 1` dua kali.
 Perbaikan manual tanpa reboot: `sudo bash ~/VMs/macos/lab/uji-audio-rebind.sh`.
 
+**28 Nov 19:45, kamera + rencana berikutnya:**
+- KAMERA: webcam laptop (USB `3277:0055`, UVC) diteruskan ke macOS selama sesi lewat `usb-host` (`CAMERA=` di `igpu-lab.sh`,
+  kosongkan untuk mematikan); node `/dev/bus/usb/...` di-chown ke pemilik lab lalu dikembalikan. Laporan guest punya bagian
+  "kamera". BELUM teruji (tidak bisa diuji tanpa root/sesi).
+- RENCANA BERIKUTNYA (belum dikerjakan, atas keputusan pengguna), urut saran:
+  1. Lampu keyboard: `/sys/class/leds/asus::kbd_backlight` dinyalakan host saat sesi + perintah di guest lewat host.
+  2. Suara di macOS: kartu suara virtual QEMU yang diputar PipeWire host (bukan passthrough HDA; macOS tak punya driver CS35L41).
+  3. Bluetooth: Intel AX211 USB `8087:0033` lewat `usb-host` + IntelBluetoothFirmware/IntelBTPatcher 2.5.0 + BlueToolFixup 2.7.2
+     dan dua kunci NVRAM (lihat `samwu/repo/bt/README.txt`); Bluetooth Linux mati selama sesi.
+  4. Berbagi folder Linux-macOS; indikator baterai dari data Linux.
+  Tidak disarankan: passthrough Wi-Fi CNVi `8086:7e40` (AirportItlwm, panic di ThinkBook; internet sudah lewat jaringan virtual)
+  dan AirDrop/Handoff (butuh Wi-Fi + Bluetooth asli, hasil di ThinkBook setengah-setengah).
+
+**28 Nov 19:28-19:55, hasil sesi: suara host + kamera:**
+- SUARA HOST TERBUKTI dalam sesi: setelah sesi 19:28, `journalctl -k -b | grep "FW EN"` berakhir `FW EN: 1` dua kali (urutan
+  lepas-pasang penguat di `igpu-lab.sh` bekerja).
+- KAMERA lewat `usb-host` di xHCI virtual: macOS mengenalinya ("USB2.0 FHD UVC WebCam", UVC, 480 Mbps), Photo Booth
+  menyalakan kamera (lampu hijau), tapi TANPA GAMBAR. Kamera memakai endpoint isokron high-bandwidth (sampai 3x980 byte per
+  mikroframe); log guest: "hostPipeClearStall: unable to get pipe with endpoint address 129". Dugaan: transfer isokron lewat
+  xHCI tiruan QEMU. Diubah: default kini `bus=ehci.0` (`CAMERA_BUS`), dan guest bisa meminta pindah tanpa mengakhiri sesi:
+  `gfx kamera ehci|ehci-besar|xhci|off` menulis `lab-last/host-request`, host membacanya tiap 5 dtk dan menjalankan
+  `device_del`/`device_add` di monitor QEMU (`ehci-besar` = `isobufs=32,isobsize=64`). BELUM teruji.
+  Kalau semua gagal: pilihan berikutnya meneruskan seluruh pengendali xHCI host `00:14.0` (grup IOMMU bersama `00:14.2`),
+  yang juga membawa Bluetooth dan port USB, tapi Linux kehilangan USB selama sesi.
+- `load_guest` kini memasang `gfx` terbaru langsung ke guest (autostart memakai salinan skrip dari sesi sebelumnya).
+
+**28 Nov 20:00, profil suara KDE tidak pulih otomatis:** setelah sesi 19:28 KDE kembali "Dummy Output" (penguat sudah benar,
+`FW EN: 1`, tapi profil WirePlumber "off"). Restart WirePlumber otomatis TIDAK jalan: proses latar `setsid nohup ... sleep 12`
+ikut dibunuh saat unit systemd pekerja (`systemd-run --collect`) selesai. Diganti timer `systemd-run --on-active=12` yang
+menjalankan `systemctl --user restart wireplumber pipewire pipewire-pulse` sebagai pemilik lab. Belum teruji dalam sesi.
+
+**28 Nov 19:37-20:10, hasil sesi: kamera di tiga jalur + suara KDE:**
+- SUARA KDE pulih otomatis (timer systemd): WirePlumber di-restart 19:42:02, sink default kembali "Speaker". SELESAI.
+- KAMERA: `ehci` dan `ehci-besar`: macOS mengenali, lampu nyala, tombol rekam Photo Booth aktif, tapi tanpa gambar dan hasil
+  jepretan kosong. `xhci`: tombol rekam tidak aktif. Di semua jalur log guest hanya memuat "hostPipeClearStall: unable to get
+  pipe with endpoint address 129"; qemu.log tanpa pesan usb-host. Kesimpulan: `usb-host` QEMU tidak mengalirkan video isokron
+  kamera ini ke macOS, di xHCI maupun EHCI tiruan. Tidak ada jalur tiruan lain yang tersisa.
+- Pilihan yang tersisa (BUTUH persetujuan pengguna, belum dikerjakan): meneruskan pengendali xHCI asli `00:14.0` (+ `00:14.2`
+  di grup IOMMU yang sama) lewat VFIO. Linux kehilangan semua USB selama sesi; mouse USB jadi perangkat asli macOS; belum
+  diketahui apakah macOS menjalankan xHCI Meteor Lake dan apakah pengendalinya kembali bersih ke Linux.
+
+**28 Nov 20:15:** atas keputusan pengguna, penerusan kamera DIMATIKAN (`CAMERA` default kosong di `igpu-lab.sh`); kamera tetap
+milik Linux selama sesi. Kodenya dibiarkan (`CAMERA=3277:0055`, `gfx kamera ...`) untuk dicoba lagi kelak. Passthrough xHCI
+asli tidak dikerjakan.
+
 ## 10. Aturan kerja untuk sesi berikutnya
 
 - **Uji dulu tanpa passthrough.** Setiap perubahan ROM atau firmware diuji dengan ROM di perangkat tiruan
