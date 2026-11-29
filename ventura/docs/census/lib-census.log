@@ -1,0 +1,7 @@
+== lib after (libnvmtl_translate.dylib): 6502 LIBOK 
+== lib before (libnvmtl_translate.dylib.pre-sampler): 6502 LIBOK 
+== stage-less files holding the Metal-31001 sampler object global: 0
+== reasons AFTER
+== not ok AFTER, by metallib
+== regressions (LIBOK before, not after)
+LIBCENSUS-DONE

@@ -476,6 +476,284 @@ menjalankan `systemctl --user restart wireplumber pipewire pipewire-pulse` sebag
 milik Linux selama sesi. Kodenya dibiarkan (`CAMERA=3277:0055`, `gfx kamera ...`) untuk dicoba lagi kelak. Passthrough xHCI
 asli tidak dikerjakan.
 
+**28 Nov 20:40, mulai EFI bare-metal untuk Zenbook ini (permintaan pengguna):** tujuan: USB installer OpenCore untuk memasang
+macOS langsung di laptop ini (tanpa QEMU). Dasar: EFI ThinkBook samwu07 (`lab/xegfx/samwu/dl/EFI-CLEAN-07Y-public-*.zip`,
+MacBookPro16,2, Cpuid1Data `55060a00`, kext Wi-Fi/BT/touchpad/XeGfx). Salinan kerja: `lab/efi-zenbook/EFI` (JANGAN dipublikasikan:
+berisi nomor seri baru dari `macserial` dan ROM = MAC Wi-Fi). Sudah: AMFIPass diaktifkan, SMBIOS diisi. BELUM (menunggu
+pengguna): salinan tabel ACPI host (`lab/acpi-host/`, butuh sudo) untuk membuat DSDT berpatch (C1-C10 di
+`samwu/repo/acpi/README.txt`) dan MADT format VedCloud (APIC ID CPU boot = 32, 22 thread); penyesuaian SSDT khusus ThinkBook
+(EC, PS2VIS), touchpad, jumlah port USB. Disk internal penuh terpakai Linux (tak ada partisi kosong): target instalasi yang
+aman = SSD eksternal; menunggu keputusan pengguna. Tidak ada firmware yang di-flash; setelan BIOS mungkin perlu diubah.
+
+**28 Nov 20:45-21:10, EFI bare-metal: tabel ACPI selesai, EFI tersusun (BELUM pernah di-boot):**
+- Pengguna: target = laptop ini, SSD internal BARU yang akan dibeli (tafsiran saya: menggantikan SSD Linux; belum dikonfirmasi).
+  Dump ACPI ada di `lab/acpi-host/` (JANGAN dipublikasikan: kode firmware ASUS, MSDM berisi kunci lisensi Windows).
+- `lab/efi-zenbook/make_acpi_tables.py` = port Python dari `samwu/repo/acpi/make-acpi-tables.ps1` (dikerjakan subagen; tidak
+  diuji terhadap tabel ThinkBook). Masukan: APIC ID CPU boot 32, 12 thread P (cpu 0-11), 12 port USB2 + 2 USB3, iasl 20260930.
+  Hasil di `lab/efi-zenbook/acpi-out/`: `DSDT-UX3405-SCOPE.aml` (0 galat, 104 peringatan; C1-C10 semua diterapkan, C5 lewat
+  perluasan port karena `_CRS` ada di `Scope (_SB.PC00)`, bukan langsung di `Device (PC00)`; rentang bus statis 0..0x3E) dan
+  `APIC-UX3405-BSP0.aml` (466 byte, urutan APIC 32,33,16,17,24,25,40,41,48,49,56,57,0,2,...,14,64,66).
+- Kemiripan dengan ThinkBook acuan: MADT asli 856 byte, APIC boot 32, port USB 12+2, `\_SB.PC00.LPCB.PS2K` ada (jadi
+  SSDT-TB21LD-EC dan -PS2VIS dipakai apa adanya). EC asli = `LPCB.EC0`. Touchpad `\_SB.PC00.I2C1.ETPD` (ASUE120C, ELAN 04F3:32D8)
+  di I2C #1 `8086:7e79`; VoodooI2C di EFI cocok lewat mask `0x7e788086&0xFFFCFFFF`. Ada perangkat PNP0C50 kedua `I2C0.TPL0`.
+- `lab/efi-zenbook/EFI/OC/config.plist`: ACPI Add menunjuk dua tabel baru (aktif), ACPI Delete APIC = OemTableId "Notebook",
+  panjang 856 (aktif); AMFIPass aktif; SMBIOS MacBookPro16,2 terisi. Cadangan sebelum ACPI: `config.plist.before-acpi`.
+- PENTING: NVMe internal berada di belakang Intel VMD (`00:0e.0`, domain 10000); macOS tidak punya driver VMD, jadi VMD harus
+  dimatikan di BIOS sebelum instalasi (setelan, bukan flash). Pengaruhnya ke boot CachyOS belum diperiksa.
+- Installer: macOS 15.8.3 (15,3 GB) tersedia lewat `softwareupdate --list-full-installers` di VM; guest punya 130 GB kosong.
+  Rencana: image disk 20 GB dipasang ke VM jendela, `createinstallmedia`, EFI disalin ke partisi EFI image, pengguna `dd` ke
+  flashdisk >= 32 GB. MENUNGGU izin pengguna untuk mengunduh.
+- Setelah macOS terpasang masih perlu: paket driver (`xegfx-drivers-*.zip`), XgFbMove margin, XeGfxIntelFB lab (kursor, kecerahan AUX).
+
+**28 Nov 21:15, macOS VM dibuat ringan (permintaan pengguna):**
+- `/usr/local/bin/ringan` di guest (sumber `lab/guest-tools/ringan`; `ringan batal` mengembalikan): Reduce transparency dan
+  Reduce motion, animasi Dock/Launchpad/Mission Control/jendela/Quick Look/Finder dimatikan, minimize = scale, tanpa "recent
+  apps". Berlaku PER USER: user baru harus menjalankan `ringan` sendiri. Terverifikasi terbaca untuk user lab.
+- Sistem: `pmset -a sleep 0 disksleep 0 powernap 0 displaysleep 0` (sebelumnya sistem tidur setelah 1 menit dan layar setelah
+  10 menit; XeGfx tidak punya suspend/resume, dan tidur layar dengan driver kita belum pernah diuji).
+- Pembaruan otomatis macOS DIMATIKAN (`softwareupdate --schedule off`, AutomaticDownload/AutomaticallyInstallMacOSUpdates
+  false): versi lain dari 15.8.3 belum teruji dengan driver. Jangan perbarui macOS tanpa snapshot disk dulu.
+- Spotlight dibiarkan menyala. Belum dirasakan pengguna dalam sesi passthrough.
+
+**28 Nov 21:30, reims-vgpu ditinjau, TIDAK dikerjakan (keputusan pengguna):** pengguna bertanya soal
+github.com/toanhau/MacVMStudio-by-HauTranVN (pembungkus Windows, dibuat hari itu, paket biner; tidak relevan untuk Linux).
+Proyek aslinya, steelbrain/reims-vgpu + metal2vulkan (GPU virtual: Metal guest -> Vulkan host, mendukung host Linux/KVM,
+butuh kernel >= 7.2), bisa memberi macOS berakselerasi di jendela tanpa mematikan KDE, tapi untuk guest x86 hanya macOS 26.4+
+dan Intel Arc di Linux belum ada di daftar uji mereka. Pengguna memutuskan tidak mencobanya. Jangan diusulkan lagi kecuali
+ditanya, atau kalau mereka mendukung Sequoia.
+
+**29 Nov 00:50, VM Ventura percobaan (permintaan pengguna, ingin tahu apakah lebih ringan):** folder `/home/USER/VMs/ventura/`,
+terpisah dari lab. Isi: `BaseSystem.dmg/.img` (recovery Ventura, 678 MB, diunduh dengan `~/VMs/macos/fetch-macOS-v2.py -s
+ventura`), `ventura.qcow2` (80 GB, kosong), `vars-ventura.fd` (salinan `OVMF_VARS_4M.fd`), `OpenCore-ventura.qcow2` (salinan
+`OpenCore-lab-window.qcow2` dengan ScanPolicy 0, Timeout 8, boot-args `keepsyms=1 -v`; SMBIOS MacBookPro14,1 sama dengan lab,
+jadi jangan login iCloud di keduanya), `start-ventura.sh` (QEMU lab, jendela GTK 1280x800, tanpa passthrough, SSH port 2225,
+recovery terpasang selama berkas `.terpasang` belum ada atau `INSTALL=1`). Skrip lab menolak jalan selagi VM ini hidup.
+Tanpa akselerasi GPU: driver XeGfx belum pernah diuji di Ventura. Instalasi macOS dilakukan pengguna di jendela.
+
+**29 Nov 01:10, rujukan untuk EFI bare-metal (ditemukan pengguna):** github.com/ljh8686/hackintosh-zenbook-ux3402va = Zenbook 14
+OLED UX3402VA (Raptor Lake i9-13900H, Iris Xe `8086:a7a0`, macOS 26.7.3) langsung di laptop. GPU-nya generasi lain (NootedGreen +
+driver Tiger Lake Apple), TIDAK berlaku untuk Arc Meteor Lake kita. Yang relevan karena komponennya sama dengan UX3405MA:
+touchpad `ASUE120C` (masalah mereka: `_CRS` memakai interupsi APIC IRQ 0x3B > 0x2F, harus diubah ke GPIO; masih diperbaiki),
+suara ALC294 + CS35L41 (jalan dengan AppleALC 1.9.8 + SimpleHDA), AX211 (Wi-Fi jalan, Bluetooth tidak), MHelper (ASUS WMI:
+kipas, lampu keyboard, batas pengisian), tidur/bangun tidak jalan (eDP tidak menyala lagi). Kecerahan mereka hanya peredupan
+software; punya kita lewat DP AUX sungguhan. Lihat `config/config-redacted.plist` dan `docs/` mereka saat menyesuaikan
+touchpad dan suara di `lab/efi-zenbook`.
+- VM Ventura: pengguna sudah menjalankan instalasi sendiri di jendela (01:05, "sekitar 2 jam tersisa").
+
+**29 Nov 02:20, VM Ventura terpasang:** macOS 13.7.8 (Darwin 22.6.0) sampai desktop; `.terpasang` dibuat (recovery tidak
+dipasang lagi mulai start berikutnya). SSH: port 2225, user guest sama dengan lab, kunci `lab/id_lab` sudah dipasang
+(kata sandi akun diberikan pengguna, tidak dicatat di sini). Ukuran tepat setelah setup (8 GB RAM VM): 454 proses, memori
+terpakai 6,5 GB (1,4 GB wired), idle 97%. Belum dibandingkan dengan Sequoia pada keadaan yang sama; tanpa akselerasi GPU.
+
+**29 Nov 06:15, VM Ventura: spek disamakan, uji "pasang VGA" = TIDAK BISA dengan paket yang ada:**
+- `start-ventura.sh` kini 12 GB RAM, 8 vCPU (4 core x 2 thread) di P-core, model CPU sama dengan lab (berlaku start berikutnya).
+  Di guest: kunci `lab/id_lab` dan sudoers NOPASSWD terpasang.
+- Uji muat pustaka driver Metal (paket `xegfx-drivers-20261123`) di Ventura 13.7.8 lewat `perl -MDynaLoader`:
+  `libdrm`, `libnvmtl_translate`, `libLLVM` termuat; `libvulkan_intel` termuat tapi dibangun untuk macOS 14.4+ (upstream
+  WTLIntelGfx #10: shim futex ANV butuh fallback di bawah 14.4); **`NVMTLDriver` (plugin Metal, minos 15.0) membuat proses
+  crash saat dimuat** (SIGBUS di dyld/objc, `KERN_PROTECTION_FAILURE`). Kext tidak punya batas versi di Mach-O, tapi
+  XeGfxAccel memakai offset struktur privat IOAcceleratorFamily2/IOGraphics versi 15 (tidak diuji di 13).
+- Kesimpulan: akselerasi di Ventura butuh membangun ulang dan mem-port plugin Metal + ANV ke macOS 13 (pekerjaan besar,
+  hasil tak pasti). Berkas uji dihapus lagi dari guest. VM Ventura tetap digambar CPU.
+
+**29 Nov 08:10, Ventura: tumpukan driver DIBANGUN ULANG untuk macOS 13, tahap "bisa dimuat" LULUS, belum ada akselerasi:**
+- Semua ada di `/home/USER/VMs/ventura/build-notes/` (mulai dari `LOG.txt`; `patches/`, `metal-stack/` = pipeline samwu07
+  yang disesuaikan, `orig-pipeline/` = aslinya). Dibangun di dalam guest Ventura: CLT 14.3 (SDK 13.3), MacPorts di
+  `/opt/local` (llvm/clang 20), Rust; sumber di `~/src`, hasil di `~/src/xe-userland/prefix/lib` dan `~/src/XeGfx-build/`.
+- Patch: `mesa-futex-ulock.patch` (futex lewat `__ulock_wait/wake` di bawah 14.4), `mesa-algorithm-include.patch`,
+  `wtl-ventura.patch` (minos dari `XEGFX_MINOS`, `nvmtl_sdk_compat.h` berisi deklarasi Metal 14/15 yang tak ada di SDK 13),
+  `wtl-ventura-kext.patch` (`-DNM_IOFAM_ENUM_PARAMS`: 7 metode IOAcceleratorFamily2 di 13 memakai parameter enum).
+- Hasil uji di 13.7.8: `libdrm`, `libvulkan_intel`, `libnvmtl_translate`, `NVMTLDriver` (minos 13.0) semuanya termuat
+  tanpa crash; 67 kelas plugin terbentuk; ANV lewat drm-shim tiruan bisa membuat device + compute pipeline untuk 7d55.
+  Keempat kext (XeGfxAccel 0.9.6, XeGfxAGDC, XeGfxIntelFB 0.9.7, NMIntelFB) terkompilasi, 0 simbol tak terpecahkan.
+  **Tidak ada kext yang dipasang/dimuat.** Terpasang di guest hanya `/Library/GPUBundles/{nvmtl,NVMTLDriver.bundle}`.
+- BELUM diuji dan berisiko: XeGfxAccel memuat 24 ukuran kelas, vtable 270 slot, dan ~107 offset mentah hasil
+  rekonstruksi dari Sequoia; IOAcceleratorFamily2 Ventura (475.40.6) terbukti berbeda (7 nama metode). Salah offset =
+  kernel panic. Juga belum: XeGfx.kext (port i915) di kernel 13, protokol user-kernel akselerator versi 13, AIR bitcode
+  metallib Ventura, `air-runtime`, jalur GL (GPUCompiler 31001 vs 32023). Nilai enum di `nvmtl_sdk_compat.h` dari ingatan.
+- Langkah berikut kalau dilanjutkan: ukur ulang ukuran/vtable/offset terhadap kernel collection 13.7.8 (atau KDK 22H730),
+  bangun XeGfx.kext, baru uji di sesi passthrough dengan disk Ventura (butuh skrip sesi sendiri; belum ada).
+
+**29 Nov 10:30, Ventura tahap 2 (sisi kernel, tanpa GPU): tata letak cocok, kext ter-link, BELUM dipasang:**
+- Diukur dari KDK Apple (15.8.1 24H32 dan 13.7.7 22H722; tidak ada KDK 13.7.8, versi kext-nya sama) dengan skrip sendiri
+  `phase2/kabi.py`, `phase2/kfunc.py` (divalidasi: mereproduksi 24 ukuran Sequoia di header upstream). Hasil: 25 ukuran
+  kelas sama, 21 pasangan vtable sama, 21 offset mentah dipakai sama di kedua versi, 1 belum jelas (`+0x20` pada objek
+  di `IOAccelResource2+0xe0`). Tabel: `build-notes/ABI-TABLE.txt`. Tidak perlu patch baru selain `wtl-ventura-kext.patch`.
+- XeGfx.kext 0.0.48 dipakai biner jadinya: 1 simbol (`_PE_parse_boot_arg_str`) tidak diekspor kernel 13 -> kext kecil
+  `XgCompat13` (`phase2/xgcompat/`) + satu entri `OSBundleLibraries`. Enam kext (XgCompat13, XeGfx, XeGfxAccel 0.9.6,
+  XeGfxAGDC, XeGfxIntelFB 0.10.8-lab, XgFbMove) ter-link ke berkas koleksi percobaan (`kmutil create`, exit 0).
+- Metallib sistem Ventura terbaca penerjemah (CoreDisplay 4/4, SkyLight 54/54, QuartzCore 125/128); air-runtime (libLLVM 20)
+  sudah di dalam bundle plugin. Nilai enum `nvmtl_sdk_compat.h` dicek terhadap SDK 15: benar semua.
+- Snapshot `pra-kext` di `ventura.qcow2` + `build-notes/vars-ventura.fd.pra-kext`. Pemasangan kext ke AuxKC guest
+  (`bash ~/metal-stack/phase2/kext-install.sh install`) dibiarkan sebagai langkah manual; menunggu pengguna menjalankannya
+  sendiri di Terminal Ventura. Kembali: `qemu-img snapshot -a pra-kext` + salin balik vars (VM mati).
+- Rencana sesi passthrough Ventura: `build-notes/SESSION-PLAN.txt` (draf; butuh overlay sesi, image OpenCore sendiri
+  dengan boot-args AMFI/serial, port/MAC/log terpisah). Belum ada skripnya. Perkiraan (bukan ukuran): panic di sesi
+  pertama ~50%, desktop berakselerasi tanpa perbaikan ~10-15%.
+
+**29 Nov 11:10, Ventura tahap 3: berkas sesi passthrough disiapkan, BELUM PERNAH DIJALANKAN:**
+- `/home/USER/VMs/ventura/igpu-ventura.sh`: turunan `lab/igpu-lab.sh` (dibuat `build-notes/make-igpu-ventura.py`, beda di
+  `build-notes/igpu-ventura-vs-lab.txt`). Jalur lepas/kembalikan iGPU, KDE, suara, deadman sama dengan lab. Beda: disk
+  `ventura.qcow2` dipakai langsung (tanpa overlay; pengaman = snapshot qcow2), SSH 2225, unit `igpu-ventura`, log di
+  `ventura/logs/latest/`, mode baru `first` (kext dimuat satu langkah per SSH, WindowServer tidak dipindah, kembali ke
+  KDE setelah 20 menit). `preflight` lulus.
+- `update-oc-ventura.sh` -> `OpenCore-ventura-pt.qcow2` dan `-noauto` (boot-args lab; ScanPolicy 0, Timeout 2).
+- Sisi guest: `ventura/guest/` (di guest `~/ventura-session-stage/`), `install-session-files.sh` belum dijalankan;
+  LaunchDaemon autostart tidak dipasang.
+- Urutan untuk pengguna: `build-notes/FIRST-SESSION.txt` (pasang kext -> restart -> install-session-files -> matikan VM
+  -> snapshot `pra-sesi1` -> `sudo ~/VMs/ventura/igpu-ventura.sh first`). "cek log ventura" = baca `ventura/logs/latest/`.
+- Belum jelas: shutdown guest tanpa XeGfx (lab pernah reset host sekali, 27 Nov 23:15); sudo mungkin minta kata sandi.
+
+**29 Nov 12:53, sesi `first` Ventura ke-1 (dijalankan pengguna): berhenti di langkah 2, kext belum terpasang:**
+- Jalur host lolos: lepas iGPU, boot Ventura dengan iGPU terpasang (SSH 21 dtk), guest di-Shut Down pengguna TANPA driver,
+  iGPU kembali ke i915, KDE kembali (total 98 dtk, tidak ada reset host).
+- `kmutil load -b org.local.XgCompat13` rc 71 (tidak ditemukan): pengguna menjalankan `kext-install.sh` tanpa argumen
+  `install` (= hanya status), jadi AuxKC masih yang lama. Langkah `baseline` salah melapor "enam kext ada" (status pipa
+  diambil dari `cut`); diperbaiki di `ventura/guest/first-step.sh`, kini menolak dengan benar.
+- Layar sesi tanpa driver = mode GOP panel 2880x1800 tanpa HiDPI (teks kecil, tak bisa diganti dari macOS); 1280x800
+  hanya ada di VM jendela. Belum diuji apakah GOP IGD menawarkan mode lain.
+
+**29 Nov 13:01, sesi `first` Ventura ke-2 (kext terpasang): PANIC guest di stage 4:**
+- Lolos: baseline, XgCompat13, XgFbMove, XeGfx termuat, stage 1-3. XeGfxIntelFB/AGDC aktif (kecerahan tersimpan di NVRAM).
+- Stage 4: firmware GuC `mtl_guc_70.bin` 70.53.0 termuat, lalu page fault (tulis) di `XeGfx _ct_write+0x4f` <-
+  `intel_guc_ct_send` <- `register_context` <- `intel_guc_submission_enable` <- `intel_gt_init_hw`. CR2 tepat satu
+  halaman setelah RBX (0x...f77000 vs 0x...f76000): menulis melewati pemetaan buffer CT. Sebelumnya tercatat
+  "stolen memory base 0x0, size 0x0" (belum dibandingkan dengan sesi Sequoia).
+- Guest berhenti di "Waiting for remote debugger" (debug=0x100); host di-reboot pengguna (log host berhenti 13:02:01).
+  Disk lolos `qemu-img check`. Snapshot `pra-sesi2` (kext terpasang, setelah panic).
+- `igpu-ventura.sh` ditambah penjaga panic (serial.log memuat `panic(cpu` -> sesi diakhiri lewat `$STATE/stop`, SSH
+  dihentikan); cadangan `build-notes/igpu-ventura.sh.sebelum-panicwatch`. Belum teruji.
+- Analisis penyebab + perbaikan: sedang dikerjakan (tahap 4).
+
+**29 Nov ~15:00, Ventura tahap 4: penyebab panic stage 4 + perbaikan (terbangun, BELUM pernah dijalankan):**
+- Log Ventura sampai titik panic sama baris demi baris dengan sesi Sequoia yang baik (`lab/logs/20261128-211807`),
+  termasuk "stolen memory base 0x0" (normal). Sequoia lanjut "GUC: submission enabled"; Ventura panic.
+- Mekanisme (terbukti dari baris panic + sumber XNU): `vmap()` XeGfx memetakan halaman lewat IOMemoryDescriptor fisik
+  multi-rentang; IOKit hanya memasukkan satu halaman per rentang saat pemetaan, sisanya menunggu fault. Halaman ke-1
+  buffer CT GuC pertama kali disentuh `_ct_write` di bawah spinlock; `vm_fault()` menolak fault saat preemption level
+  != 0 ("PL: 1, VF: 5") -> panic. Kenapa Sequoia tidak kena: dugaan (urutan halaman fisik berbeda), tidak diukur.
+  Bug laten di shim XeGfx upstream; layak dilaporkan.
+- Perbaikan: XgCompat13 1.1.0 membungkus `createMappingInTask` dan menyentuh tiap halaman sekali di konteks thread;
+  impor XeGfx dialihkan lewat penggantian nama simbol (`phase4/patch-import.py`, 16 byte, tanpa ubah kode). Hasil di
+  guest `~/src/XeGfx-build/kexts/XeGfx13-v11`; `kext-install.sh install` kini memakai pasangan itu. Uji-diri aman:
+  `sysctl debug.xgcompat13_selftest` (harap `1 0 1 | ... 1 1 1`). `first-step.sh` menolak versi 1.0.0.
+- Sampingan: `printf` kernel 13 tidak mengenal `%j` (log XeGfx tampil "0xjx").
+- Langkah pengguna: `build-notes/FIRST-SESSION.txt` bagian atas (install ulang -> restart -> selftest -> matikan ->
+  snapshot `pra-sesi3` -> `first`).
+
+**29 Nov 13:25, sesi `first` Ventura ke-3: berhenti aman di langkah 2, perbaikan 1.1.0 TIDAK bekerja:**
+- Uji-diri di guest: kernel `1 0 1` (dugaan penyebab terbukti), lewat pembungkus XgCompat13 1.1.0 tetap `1 0 1`
+  ("1 page(s) STILL not entered after the touch"). Tidak ada driver inti yang dimuat, tidak ada panic; sesi 15 menit,
+  pengguna Shut Down, KDE kembali normal.
+- Pengguna melihat slider kecerahan bekerja di Ventura = XeGfxIntelFB 0.10.8 (framebuffer + AUX) jalan di kernel 13.
+  Itu belum akselerasi (XeGfx/XeGfxAccel belum lewat stage 4).
+- Tahap 5: pembungkus baru (rencana: pecah rentang jadi per-halaman atau wireRange), versi 1.2.0.
+
+**29 Nov ~14:30, Ventura tahap 5: XgCompat13 1.2.0 terbangun, belum dimuat:**
+- Kenapa 1.1.0 gagal (terbukti dari disassembly): sentuhan `__sync_fetch_and_or(page, 0)` dioptimalkan kompiler menjadi
+  `lock orl $0,(%rsp)`; halamannya tidak pernah diakses. Memecah rentang jadi per-halaman tidak berguna
+  (`getPhysicalSegment` menggabungkannya lagi).
+- 1.2.0: sentuhan lewat inline asm (build memeriksa disassembly), verifikasi `pmap_find_phys` tiap halaman, cadangan
+  `IOMemoryMap::wireRange`. Uji-diri 3+1+5 halaman + tulis di bawah IOSimpleLock. `kext-install.sh` (ada bug bash 3.2,
+  diperbaiki) memakai `XeGfx13-v12`; `first-step.sh` menolak 1.0.x/1.1.x.
+- Menunggu pengguna: install -> restart -> `sysctl -n debug.xgcompat13_selftest` (harap `v1.2.0 PASS ... wrapper: 1 x9`)
+  -> matikan -> snapshot `pra-sesi4` -> `first`.
+
+**29 Nov 13:54, sesi `first` Ventura ke-4: SEMUA 14 langkah LOLOS (XgCompat13 1.2.0):**
+- Uji-diri `v1.2.0 PASS` (jendela dan sesi). Stage 1-7 ok; pembungkus mencatat halaman yang memang belum dipetakan di
+  stage 7 (mis. 8 rentang, 8 halaman) tanpa panic.
+- `xgprobe` exit 0: i915 1.6.0, 0x7d55, ring render + copy membaca balik nilai benar.
+- `mtlprobe` exit 0 di 13.7.8: "Intel Meteor Lake Xe-LPG", compute 0 dari 1024 salah, draw 512 piksel hijau.
+  = Metal lewat plugin + ANV + XeGfx bekerja di Ventura pada GPU asli. WindowServer BELUM dipindah (mode `first`).
+- Diakhiri tombol power, KDE kembali normal. Snapshot sebelum sesi: `pra-sesi4`.
+- Berikutnya: tinjau jalur mode `session` (guest-desktop-on.sh versi Ventura) sebelum percobaan desktop berakselerasi.
+
+**29 Nov ~15:30, Ventura tahap 6: mode `session` disiapkan (belum dijalankan):**
+- Log sesi 4 dibanding sesi Sequoia yang baik: baris errno ioctl, TSENS, "framebuffer count = 0" sama (normal).
+  Pembungkus mencatat 16 pemetaan dengan halaman belum dipetakan (terbesar 821 rentang / 1270 halaman), semua beres.
+  Tidak terjelaskan: SSH ke guest tidak menjawab di akhir sesi 4 (log akhir kosong; guest dimatikan lewat powerdown).
+- Baru: langkah `gpupass` (metallib CoreDisplay diterjemahkan + 3 pipeline WindowServer dibangun di GPU) sebagai gerbang
+  sebelum desktop dipindah; `guest-test.sh` menolak XgCompat13 < 1.2.0 dan menyalakan `DisplayResolutionEnabled`;
+  `guest-desktop-on.sh` menutup dengan baris "WindowServer di GPU: ya/TIDAK/BELUM JELAS" (masuk host.log); penjaga
+  panic aktif di semua mode. Beda skrip guest vs lab: `build-notes/guest-vs-lab.txt`.
+- Snapshot `pra-sesi5`. Perintah: `sudo SESSION_MAX=1200 ~/VMs/ventura/igpu-ventura.sh session`.
+
+**29 Nov 14:12, sesi `session` Ventura ke-1: WindowServer sampai ke GPU, lalu crash berulang; tanpa panic:**
+- guest-test lolos (stage 1-7, mtlprobe + gpupass), desktop-on dijalankan, penghitung frame 4 -> 12.
+- Crash A (di GPU): QuartzCore `create_fragment_shader` abort, COREANIMATION code 7: "function=fixed_frag_lph_cph ...
+  native emitter: unsupported global initializer ... @__air_sampler_state for struct.metal::sampler". Penerjemah shader
+  belum mengenal bentuk sampler AIR Ventura (sama dengan 3 dari 128 fungsi QuartzCore yang ditolak di uji luring tahap 2).
+- Crash B (setelah penjaga menulis -WindowServer): assert di CoreDisplay `CoreDisplay_CreateDisplayForCGXDisplayDevice`
+  tiap 10 dtk -> jalur CPU cadangan TIDAK bekerja di 13 selama sysctl nvaccelfb/iop/agdc menyala; layar hitam permanen.
+- nvmtl.log tidak memuat baris dari WindowServer (tidak bisa menulis /tmp/nvmtl.log di 13?).
+- Pengguna menekan tombol power; KDE kembali normal (178 dtk total). Tahap 7: perbaiki penerjemah, cadangan, log.
+
+**29 Nov ~18:00, Ventura tahap 7: penerjemah sampler + penjaga reboot (hanya penerjemah yang terbukti, luring):**
+- Bentuk sampler Ventura (metal 31001): objek global `%struct.metal::sampler { @__air_sampler_state }` + select/gep/load;
+  macOS 15 langsung memakai handle. Perbaikan: pass kanonisasi teks `ventura_sampler::canon` di pembungkus penerjemah
+  (`patches/ventura_sampler.rs`, `patches/wtl-ventura-translator.patch`), 2 uji unit lolos.
+- Sensus luring 128 metallib Ventura: OK 3408 -> 3413 (5 yang diperbaiki = 3 QuartzCore `fixed_frag_*` + 2 SceneKit),
+  tanpa regresi. Jalur desktop: QuartzCore 128/128, CoreDisplay 4/4, SkyLight 54/54, CoreImage default 58/58,
+  RenderBox 46/47. 136 penolakan tersisa di pustaka non-desktop (MTLReplayer, CoreRE, MPS...), MPS/Espresso hanya
+  disampel. Hasil: `build-notes/guest-logs/census/`.
+- Crash B: CoreDisplay 13 assert "Failed to create MetalDevice" begitu XeGfxAccel memegang framebuffer; tidak ada jalur
+  CPU dalam boot yang sama. Penjaga kini: tanda `/Library/XeGfx/lab/gpu-desktop-failed` + reboot guest -> login CPU.
+- Gerbang baru `caprobe` (fungsi QuartzCore `fixed_frag_*` lewat newFunctionWithName:constantValues: di GPU);
+  /tmp/nvmtl.log dibuat root 0666 supaya WindowServer bisa menulis. Semua ini belum pernah jalan di GPU.
+- Terpasang di guest: `libnvmtl_translate.dylib` baru (lama disimpan `.pre-sampler`). Snapshot `pra-sesi6`.
+
+**29 Nov 17:37, sesi `session` Ventura ke-2: DESKTOP VENTURA BERAKSELERASI (pertama kali):**
+- host.log: "WindowServer di GPU: ya (21 frame lewat akselerator dalam 14 dtk)". nvmtl.log: WindowServer (pid 868)
+  allow-listed, frame 6-9 ms rata-rata saat aktif. system_profiler: Metal Supported, 2880x1800, "UI Looks like 1440 x 900
+  @ 120 Hz". Tidak ada crash WindowServer baru, tidak ada panic. Pengguna Shut Down setelah ~3 menit pakai; KDE kembali.
+- Tumpukan yang jalan: macOS 13.7.8, XgCompat13 1.2.0, XeGfx 0.0.48 (impor dialihkan), XeGfxAccel 0.9.6 (+patch enum),
+  XeGfxAGDC, XeGfxIntelFB 0.10.8-lab, XgFbMove, plugin NVMTLDriver + ANV + penerjemah (pass sampler Ventura) minos 13.0.
+- CACAT GERBANG (belum diperbaiki): `caprobe` selalu gagal "the plugin gave no device" (proses caprobe tidak masuk
+  daftar izin plugin; mtlprobe masuk), dan host tetap menjalankan desktop-on karena `grep 'mtlprobe exit 0'` cocok
+  dengan baris "gpupass: mtlprobe exit 0, ...". Jadi gerbang gpupass/caprobe saat ini tidak menahan apa pun, dan
+  `first` berakhir GAGAL di langkah 14 walau sebenarnya sehat. Perbaiki keduanya bersamaan (jangan hanya grep-nya,
+  nanti `session` tertahan).
+- Belum: autostart guest, perintah singkat ala `macos`, uji pakai lama (default SESSION_MAX 8 jam), wsmark/xe-live
+  seperti lab, perbandingan ringan-tidaknya dengan Sequoia.
+
+**29 Nov ~18:15, kesan pengguna di sesi Ventura berakselerasi:** geser jendela aman, sama ringannya dengan Sequoia,
+tidak ada artefak, slider kecerahan berfungsi. Perbaikan gerbang (caprobe + grep host) sedang dikerjakan (tahap 8).
+
+**29 Nov ~19:00, Ventura tahap 8: gerbang diperbaiki (belum jalan di GPU):**
+- Aturan izin plugin (`plugin/NVMTLDevice.m`, `nvmtl_process_is_allowed`): env `NVMTL_ENABLE`, atau nama proses
+  `mtlprobe`/`nvmtltest`/`nvmtlrender`, atau `/Library/GPUBundles/nvmtl-allow.txt`. caprobe kini memakai `NVMTL_ENABLE=1`.
+- `guest-test.sh` menutup dengan satu baris `GERBANG-DESKTOP: LOLOS|GAGAL (...)`; host mencocokkan baris utuh.
+  Gerbang `session` = mtlprobe + 3 pipeline CoreDisplay; caprobe hanya informasi (langkah 15 di `first`) sampai terbukti.
+- Snapshot `jalan-akselerasi` = keadaan disk yang terbukti berakselerasi (+ skrip tahap 8).
+
+**29 Nov 18:07, sesi `session` Ventura ke-3: berakselerasi lagi, gerbang tahap 8 terbukti di GPU:**
+- host.log: "Gerbang desktop: GERBANG-DESKTOP: LOLOS", "WindowServer di GPU: ya (22 frame dalam 8 dtk)".
+- caprobe dengan `NVMTL_ENABLE=1`: exit 0, "9 created, 0 failed" (`fixed_frag_*`) -> boleh dinaikkan jadi gerbang.
+- Tanpa crash WindowServer baru, tanpa panic, tanpa penolakan shader di nvmtl.log. Shut Down normal (313 dtk).
+
+**29 Nov ~18:30:** perintah `ventura` dibuat (`~/.local/bin/ventura`, salinan `ventura/build-notes/ventura.perintah`):
+`ventura` = sesi berakselerasi, `ventura first|nodriver|jendela|cek|log`. Autostart guest Ventura: sedang dikerjakan (tahap 9).
+
+**29 Nov ~19:45, Ventura tahap 9: autostart guest TERPASANG dan AKTIF (belum pernah jalan di GPU):**
+- `guest/guest-tools/autostart.sh` (LaunchDaemon `lab.igpu.autostart`) menjalankan `guest-test.sh` (batas 240 dtk) lalu,
+  hanya bila ada baris utuh `GERBANG-DESKTOP: LOLOS`, `guest-desktop-on.sh` (150 dtk). Status di `/var/run/igpu-lab-auto`
+  (`skipped:`/`running`/`done`/`failed:`). Gagal/macet -> `autostart-blocked` (bertahan lintas boot, hanya host yang
+  menghapus di awal sesi baru) -> login CPU, tanpa boot loop. Tanda `gpu-desktop-failed` dan `-igpunoauto` dihormati.
+- Host (`igpu-ventura.sh`): mengirim juga `guest-test.sh`; mencatat "Autostart macOS: <status> | GERBANG-DESKTOP: ...".
+- Nyalakan/matikan di guest: `bash ~/ventura-session-stage/install-session-files.sh autostart on|off|status`.
+- Teruji di jendela: daemon jalan saat boot, "skipped: tidak ada iGPU", waktu boot tak berubah; 9 cabang lolos simulasi.
+- Sampingan: pemilih OpenCore image jendela dua kali diam tanpa hitung mundur setelah reboot guest (belum diselidiki).
+- Snapshot `pra-autostart-gpu` (autostart aktif, sebelum uji GPU); `jalan-akselerasi` = sebelum tahap 9.
+
+**29 Nov ~20:00:** atas permintaan pengguna SEMUA snapshot `ventura.qcow2` dihapus (pra-kext ... pra-autostart-gpu)
+beserta cadangan vars-nya; berkas 92,7 -> 72 GB. Tidak ada titik kembali lagi untuk disk Ventura; buat snapshot baru
+(`qemu-img snapshot -c`, VM mati) sebelum perubahan berisiko berikutnya.
+
+**29 Nov ~20:20:** salinan pekerjaan port Ventura ada di folder ini: `ventura-port/` (build-notes: LOG.txt, patches,
+metal-stack, ABI-TABLE, FIRST-SESSION; guest/; igpu-ventura.sh; update-oc-ventura.sh; start-ventura.sh; perintah
+`ventura`). Sumber aslinya `~/VMs/ventura/`; perbarui dengan `rsync -a --delete ~/VMs/ventura/{build-notes,guest} ventura-port/`.
+Belum masuk repo publik dan belum dilaporkan ke upstream (menunggu keputusan pengguna).
+
 ## 10. Aturan kerja untuk sesi berikutnya
 
 - **Uji dulu tanpa passthrough.** Setiap perubahan ROM atau firmware diuji dengan ROM di perangkat tiruan

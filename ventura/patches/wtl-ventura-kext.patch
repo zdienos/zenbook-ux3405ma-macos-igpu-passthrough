@@ -1,0 +1,28 @@
+VENTURA: XeGfxAccel for macOS 13: with -DNM_IOFAM_ENUM_PARAMS the four IOAcceleratorFamily2 parameter types are
+real enums, because macOS 13.7.8 exports the seven methods taking them under enum-typed names (on macOS 15
+they are unsigned int). Without the define nothing changes. git apply in the WTLIntelGfx checkout.
+diff --git a/kexts/XeGfxAccel/accel/iofam/iofam_types.h b/kexts/XeGfxAccel/accel/iofam/iofam_types.h
+index 5bacd7c..55af0c8 100644
+--- a/kexts/XeGfxAccel/accel/iofam/iofam_types.h
++++ b/kexts/XeGfxAccel/accel/iofam/iofam_types.h
+@@ -7,10 +7,20 @@
+ #pragma once
+ #include <libkern/c++/OSObject.h>
+ #include <IOKit/IOService.h>
++#ifdef NM_IOFAM_ENUM_PARAMS
++// VENTURA: IOAcceleratorFamily2 475.40.6 (macOS 13.7.8) exports set_shape, set_shape_backing_length_ext,
++// surface_lock_options, surface_unlock_options, processSwap and both setStereo with these as enum types
++// (..E9eLockTypej.. and so on), not as unsigned int as on macOS 15. Only the mangled name changes: same size.
++enum IOAccelStereoMode : unsigned int { kNMStereoMode0 = 0 };
++enum eDoSwap : unsigned int { kNMDoSwap0 = 0 };
++enum eIOAccelSurfaceShapeBits : unsigned int { kNMShapeBits0 = 0 };
++enum eLockType : unsigned int { kNMLockType0 = 0 };
++#else
+ typedef unsigned int IOAccelStereoMode;
+ typedef unsigned int eDoSwap;
+ typedef unsigned int eIOAccelSurfaceShapeBits;
+ typedef unsigned int eLockType;
++#endif
+ class IOAccelAllocationInfo;
+ class IOAccelBounds;
+ class IOAccelChannel2;

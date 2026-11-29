@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# ventura: masuk ke macOS 13 Ventura layar penuh lewat passthrough iGPU (~/VMs/ventura).
+#   ventura            sesi berakselerasi (driver XeGfx + desktop di GPU Intel)
+#   ventura first      uji bertahap tanpa memindah desktop ke GPU (~10 menit, selesai sendiri)
+#   ventura nodriver   sesi tanpa driver iGPU (digambar CPU); keluar dengan tombol power
+#   ventura jendela    Ventura di jendela biasa, KDE tetap jalan (TANPA akselerasi GPU, lebih lambat)
+#   ventura cek        cek kesiapan tanpa mengubah apa pun
+#   ventura log        ringkasan sesi terakhir
+# Kembali ke Linux: Apple menu > Shut Down, atau tekan tombol power sekali.
+# Jangan dijalankan bersamaan dengan `macos` (Sequoia).
+VEN=/home/USER/VMs/ventura
+case "${1:-session}" in
+  session|"") shift 2>/dev/null; exec sudo "$VEN/igpu-ventura.sh" session "$@" ;;
+  first)      shift; exec sudo "$VEN/igpu-ventura.sh" first "$@" ;;
+  nodriver)   shift; exec sudo "$VEN/igpu-ventura.sh" nodriver "$@" ;;
+  jendela)    (setsid nohup "$VEN/start-ventura.sh" > /tmp/ventura-jendela.log 2>&1 &); echo "Ventura dibuka di jendela. Matikan lewat Apple > Shut Down." ;;
+  cek)        exec "$VEN/igpu-ventura.sh" preflight ;;
+  log)        grep -vE 'menunggu guest mati' "$VEN/logs/latest/host.log" | tail -25 ;;
+  *)          sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

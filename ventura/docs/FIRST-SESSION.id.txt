@@ -1,0 +1,316 @@
+AUTOSTART (fase 9, 29 Nov malam): driver dimuat macOS SENDIRI saat boot, seperti di Sequoia. SUDAH DIPASANG di guest.
+Tidak ada yang perlu kamu pasang. Tidak ada langkah yang menulis firmware fisik. Bukan kext; koleksi kext tidak disentuh.
+Pakai seperti biasa:
+        sudo /home/USER/VMs/ventura/igpu-ventura.sh session        ketik YA
+YANG BERUBAH UNTUKMU
+  - Layar login GPU muncul tanpa menunggu host: perkiraan ~1 menit 25 dtk setelah sesi mulai (jalur lama lewat host:
+    1 menit 45 dtk di sesi 18:07). Angka itu PERKIRAAN; jalur autostart belum pernah jalan di GPU. Urutannya sama:
+    layar login CPU -> gelap beberapa detik -> layar login GPU.
+  - host.log sekarang berisi "Autostart macOS: done | GERBANG-DESKTOP: LOLOS" dan "Driver + akselerasi desktop: dimuat
+    sendiri oleh macOS saat boot (autostart)". Kalau isinya "Autostart macOS: skipped: ... -> host memuat lewat SSH",
+    autostart tidak jalan dan host memuat seperti sebelumnya (tetap sampai ke desktop GPU, hanya lebih lambat).
+  - Restart dari dalam macOS: driver dimuat lagi oleh autostart di boot itu.
+  - Mode first / nodriver / run dan VM jendela TIDAK terpengaruh (boot-arg -igpunoauto / tidak ada iGPU -> dilewati).
+KALAU AUTOSTART GAGAL ATAU MACET: kamu tetap di layar login CPU (lambat tapi jalan), SSH hidup, TIDAK ada boot loop:
+  autostart memblokir dirinya sendiri (berkas /Library/XeGfx/lab/autostart-blocked) dan tidak mencoba lagi di boot mana
+  pun sampai host memulai sesi baru; sesi berikutnya dimuat host lewat SSH, sesi sesudahnya autostart dicoba lagi.
+  WindowServer crash-loop di GPU: penjaga yang sama seperti sebelumnya me-reboot guest ke desktop CPU.
+  Akhiri sesi dengan Apple > Shut Down atau tombol power sekali, lalu "cek log ventura".
+MEMATIKAN AUTOSTART (satu perintah; di VM jendela, atau lewat SSH/Terminal di dalam sesi):
+        bash ~/ventura-session-stage/install-session-files.sh autostart off
+  menyalakan lagi: ... autostart on        melihat keadaan: ... autostart status
+  Tanpa masuk ke guest: sesi `first`/`nodriver` selalu boot tanpa autostart. Kembali ke keadaan sebelum fase ini:
+  snapshot `jalan-akselerasi`.
+BELUM DIUJI (butuh sesi GPU): seluruh jalur autostart di GPU (hanya cabang-cabangnya yang disimulasikan), waktunya,
+  dan kerja sama host: menunggu status "running", mengambil log, restart dari dalam macOS.
+
+==================================================================================================================
+KEADAAN SEKARANG (fase 8, 29 Nov malam): desktop macOS 13 di GPU BEKERJA (sesi 17:37: "WindowServer di GPU: ya").
+Tidak ada yang perlu kamu pasang. Tidak ada langkah yang menulis firmware fisik. Untuk memakai:
+        /home/USER/VMs/ventura/igpu-ventura.sh preflight
+        sudo /home/USER/VMs/ventura/igpu-ventura.sh session        ketik YA      (SESSION_MAX=1200 di depan kalau mau batas 20 mnt)
+Yang dibetulkan di fase 8 (gerbang yang saya tambahkan di fase 7 salah dua kali):
+  - caprobe selalu "the plugin gave no device": plugin hanya memberi perangkat ke proses yang diizinkan (mtlprobe lolos
+    karena NAMANYA; caprobe tidak). Sekarang caprobe memakai sakelar plugin sendiri, NVMTL_ENABLE=1. Belum terbukti di GPU.
+  - host memindah desktop walau gerbang bilang gagal (mencari "mtlprobe exit 0" di mana saja). Sekarang host hanya
+    menerima baris terakhir guest-test.log yang persis "GERBANG-DESKTOP: LOLOS"; host.log punya baris "Gerbang desktop: ...".
+  - Gerbang session = mtlprobe + tiga pipeline CoreDisplay (dua-duanya terbukti di GPU). caprobe hanya INFORMASI.
+  - Mode `first`: caprobe jadi langkah ke-15 sendiri (first-15-caprobe.log), selalu lolos sebagai langkah; hasilnya
+    "ok: caprobe exit 0 -- N created, 0 failed" atau "info: caprobe TIDAK lolos ..." dan TIDAK berarti "jangan session".
+    Kalau sempat, jalankan `first` sekali supaya caprobe terbukti (boleh dilewati; ~10 menit).
+Bagian di bawah ini riwayat; tulisan "JANGAN mode session karena caprobe" di sana sudah tidak berlaku.
+
+==================================================================================================================
+PERCOBAAN `session` BERIKUT (setelah sesi 5, 29 Nov 14:11: WindowServer SAMPAI di GPU lalu crash-loop, layar hitam) -- baca ini.
+Tidak ada langkah yang menulis firmware fisik. Tidak ada kext yang perlu dipasang; tidak ada yang perlu kamu pasang sama
+sekali: yang berubah hanya berkas userland di guest, dan itu sudah saya pasang di VM jendela (lihat "YANG DIPASANG").
+
+APA YANG TERJADI DI SESI 5
+  A. WindowServer hidup di GPU, lalu mati di gambar bertekstur pertama: shader QuartzCore fixed_frag_lph_cph tidak bisa
+     diterjemahkan. Kompilator Metal macOS 13 (31001) menulis sampler konstan dengan bentuk lain daripada macOS 15, dan
+     penerjemah hanya kenal bentuk 15. SUDAH DIPERBAIKI di penerjemah dan terbukti offline (tanpa GPU): ketiga shader
+     fixed_frag_* yang gagal sekarang diterjemahkan di ketiga varian konstanta.
+  B. Penjaga lalu menolak WindowServer di daftar izin, tapi di macOS 13 itu tidak menghasilkan desktop CPU: CoreDisplay
+     berhenti dengan "Failed to create MetalDevice" tiap 10 detik (framebuffer sudah dipegang akselerator, dan itu baru
+     lepas setelah reboot). SEKARANG: penjaga menulis penanda lalu ME-REBOOT GUEST. Setelah reboot host memuat driver
+     lagi tetapi desktop TIDAK dipindah ke GPU; kamu dapat layar login CPU yang biasa.
+  C. nvmtl.log tidak berisi baris WindowServer (berkasnya milik pengguna biasa, WindowServer tak bisa menulis; itu
+     salah saya di fase 6). Sudah dibetulkan (berkas dibuat 666 oleh root sebelum uji dan sebelum restart WindowServer).
+
+YANG DIPASANG DI GUEST (userland saja, oleh saya, di VM jendela; bukan kext, bukan koleksi kernel)
+  /Library/GPUBundles/nvmtl/libnvmtl_translate.dylib   penerjemah baru (yang lama: libnvmtl_translate.dylib.pre-sampler
+                                                        di folder yang sama; kembali = salin balik berkas itu)
+  ~/src/XeGfx-build/mtlprobe/caprobe                    alat uji baru (dipakai gerbang gpupass)
+  ~/ventura-session-stage/                              salinan skrip guest (host mengirim ulang tiap sesi)
+  Bundel plugin NVMTLDriver TIDAK diubah.
+
+LANGKAH
+  1. VM jendela harus mati (sudah saya matikan). Snapshot:
+        /home/USER/VMs/macos/lab/qemu/bin/qemu-img snapshot -c pra-sesi6 /home/USER/VMs/ventura/ventura.qcow2
+  2. /home/USER/VMs/ventura/igpu-ventura.sh preflight
+  3. (dianjurkan, ~10 menit) `first` dulu: langkah gpupass sekarang juga menjalankan caprobe, yang membuat SEMUA fungsi
+     QuartzCore dengan spesialisasi konstanta (jalur yang dipakai WindowServer) di GPU, di proses biasa:
+        sudo /home/USER/VMs/ventura/igpu-ventura.sh first
+     Lihat logs/latest/gop-lpc-solo/first-14-gpupass.log: baris "caprobe (...): exit 0 -- N created, 0 failed".
+     Langkah ini bisa sampai ~6 menit; layar diam selama itu wajar. Kalau GAGAL, kirim log itu; jangan session.
+  4. sudo SESSION_MAX=1200 /home/USER/VMs/ventura/igpu-ventura.sh session        ketik YA
+     (session menjalankan gerbang yang sama untuk fixed_frag_* saja, ~1 menit lebih lama dari sesi 5, dan TIDAK
+     memindah desktop kalau gagal.)
+
+YANG TERLIHAT
+  Seperti sesi 5 sampai layar gelap saat WindowServer di-restart. Lalu salah satu dari:
+  - layar login muncul, digambar GPU: login seperti biasa. `gfx`, `gfx fps 10` di Terminal.
+  - layar berkedip/gelap berulang: JANGAN tekan apa-apa. Dalam ~40-60 dtk penjaga me-reboot guest: logo/teks boot,
+    lalu layar login CPU (lambat tapi jalan) kira-kira 1,5-2,5 menit setelah kedipan pertama. Akhiri dengan Apple >
+    Shut Down atau tombol power sekali. host.log akan berisi "PENJAGA GUEST: WindowServer crash-loop di GPU -> guest
+    di-reboot ke desktop CPU".
+  - gelap terus > 3 menit tanpa reboot: tombol power SEKALI, tunggu (KDE kembali 1-2,5 menit). Batas 20 menit
+    (SESSION_MAX) dan deadman tetap ada di belakangnya.
+  Penanda /Library/XeGfx/lab/gpu-desktop-failed dihapus host di awal tiap sesi baru; tidak perlu kamu urus.
+  SESUDAHNYA: "cek log ventura" (logs/latest/: host.log, gop-lpc-solo/guest-test.log, guest-desktop-on.log,
+  nvmtl.log -- sekarang dengan baris WindowServer --, serial.log).
+
+BELUM PERNAH DIUJI DI GPU (tidak bisa tanpa sesi): caprobe terhadap perangkat sungguhan; penjaga yang me-reboot;
+  pemuatan ulang driver setelah reboot itu; apakah WindowServer masih punya celah lain setelah shader ini.
+
+==================================================================================================================
+MODE `session` PERTAMA DI VENTURA (WindowServer pindah ke GPU) -- setelah sesi 4 (`first`, 29 Nov 13:54) lolos 14 langkah.
+Baca bagian ini; bagian-bagian di bawah adalah riwayat. Tidak ada langkah yang menulis firmware fisik. Tidak ada kext
+yang perlu dipasang lagi (XgCompat13 1.2.0 sudah terpasang dan terbukti).
+
+LANGKAH
+  0. (dianjurkan, 7 menit) ulangi `first` sekali: sekarang ada langkah ke-14 `gpupass` yang membangun tiga pipeline
+     CoreDisplay (yang dipakai WindowServer) dari metallib sistem macOS 13 di GPU, di proses biasa:
+        sudo /home/USER/VMs/ventura/igpu-ventura.sh first        (tombol power begitu host.log/layar diam; atau tunggu 20 mnt)
+     Lihat logs/latest/gop-lpc-solo/first-14-gpupass.log: "3 dari 3 pipeline terbangun". Kalau GAGAL: jangan session.
+     (Mode session menjalankan pemeriksaan yang sama sendiri dan TIDAK memindah desktop kalau gagal, jadi langkah 0
+     boleh dilewati; bedanya hanya kamu tahu lebih dulu.)
+  1. VM jendela harus mati. Snapshot:
+        /home/USER/VMs/macos/lab/qemu/bin/qemu-img snapshot -c pra-sesi5 /home/USER/VMs/ventura/ventura.qcow2
+  2. /home/USER/VMs/ventura/igpu-ventura.sh preflight
+  3. Percobaan pertama dengan batas 20 menit (bukan 8 jam):
+        sudo SESSION_MAX=1200 /home/USER/VMs/ventura/igpu-ventura.sh session        ketik YA
+
+YANG TERJADI SENDIRI, DAN YANG TERLIHAT (perkiraan dari sesi 4 + sesi Sequoia; belum pernah dijalankan di 13)
+  0:00-1:00  KDE mati, menu OpenCore, teks boot, lalu layar login macOS 13 (digambar CPU).
+  ~1:00-1:45 host menunggu SSH, lalu memeriksa autostart (tidak ada di Ventura: ~15-45 dtk tanpa terlihat apa-apa).
+  ~1:45-2:15 host memuat driver lewat SSH (guest-test.sh: XgCompat13 + uji-diri, XgFbMove, XeGfx, stage 1-7, mtlprobe,
+             gpupass). Layar login tetap; boleh berkedip sesaat.
+  ~2:15-3:00 guest-desktop-on.sh: AGDC, pipa scanout, lalu WindowServer di-restart: LAYAR GELAP beberapa detik, lalu
+             layar login muncul lagi -- kali ini digambar GPU Intel. Login seperti biasa.
+  Kalau gerbang gagal (uji-diri, stage, mtlprobe atau gpupass): desktop TIDAK dipindah; kamu tetap di layar login CPU
+  (lambat tapi jalan). Akhiri dengan tombol power.
+  Setelah login: buka Terminal, `gfx` (keadaan), `gfx fps 10`. HiDPI: `dispmode set 1440x900` (pilihan resolusi di System
+  Settings memang tidak ada untuk panel built-in). Kecerahan: slider atau `gfx terang 35`. `xeflip` biarkan mati dulu.
+  Selesai: Apple > Shut Down (dengan driver termuat ini jalur yang biasa dipakai di Sequoia) atau tombol power sekali.
+
+KALAU TIDAK BERES -- yang bisa kamu lakukan hanya: tombol power SEKALI, lalu menunggu
+  - Layar berkedip gelap/login berulang (WindowServer crash-loop): biarkan. Penjaga di guest menghitung; setelah start
+    ke-3 dalam 10 menit ia menolak WindowServer di daftar izin, WindowServer berikutnya kembali ke CPU dan layar login
+    stabil lagi (biasanya < 1 menit). Lalu tombol power.
+  - Layar gelap terus > 60 dtk setelah berkedip (WindowServer macet, bukan crash): tombol power sekali. KDE kembali dalam
+    1-2,5 menit (host mencoba SSH sampai ~60 dtk, mematikan guest sampai ~60 dtk, lalu memasang i915 lagi).
+  - Kernel panic (teks panic / layar beku): tidak perlu apa-apa; penjaga panic di host kini aktif di SEMUA mode sesi dan
+    mengakhiri sesi sendiri; KDE kembali ~1,5 menit kemudian.
+  - Tidak ada reaksi 3 menit setelah tombol power: tunggu. Dengan SESSION_MAX=1200, deadman me-reboot laptop 27,5 menit
+    setelah sesi mulai. (Tanpa SESSION_MAX batasnya 8 jam: jangan dipakai untuk percobaan pertama.)
+  - Host sendiri membeku (pernah sekali di Sequoia, 28 Nov 01:02, saat uji variabel WindowServer + flip otomatis; dua-duanya
+    mati secara default): tahan tombol power 10 detik. Linux tidak berubah; disk Ventura: lihat bagian E / snapshot pra-sesi5.
+  SESUDAHNYA: /home/USER/VMs/ventura/logs/latest/ -> host.log (baris "Akselerasi desktop: == desktop-on SELESAI == WindowServer
+  di GPU: ya/TIDAK/BELUM JELAS ..."), gop-lpc-solo/guest-test.log, guest-desktop-on.log, guest-desktop-report.log (tiap
+  menit), nvmtl.log, serial.log. Katakan "cek log ventura".
+
+==================================================================================================================
+PERCOBAAN BERIKUT (setelah sesi 3, 29 Nov 13:25: uji-diri XgCompat13 1.1.0 memberi "1 0 1" dua kali) -- baca ini dulu.
+Tidak ada langkah yang menulis firmware fisik.
+
+APA YANG SALAH DI 1.1.0 (terbukti dari kode mesinnya): "sentuhan" halaman ditulis sebagai __sync_fetch_and_or(p, 0);
+kompilator tahu itu tidak mengubah apa-apa dan menggantinya dengan "lock orl $0,(%rsp)" (pagar di stack). Halamannya
+tidak pernah diakses. Diagnosis sebab panic (IOKit hanya memasukkan halaman pertama tiap potongan: "1 0 1") TERBUKTI
+benar di kernel ini oleh uji-diri itu.
+XgCompat13 1.2.0: sentuhan ditulis dalam assembly ("lock orb $0,(%reg)"; skrip build memeriksa instruksinya ada di
+biner), hasilnya diperiksa dengan pmap_find_phys, dan kalau masih ada halaman tertinggal dipakai IOMemoryMap::wireRange
+lalu langsung unwire. SUDAH dibangun dan lolos uji taut. BELUM pernah dimuat: memuatnya butuh pemasangan kext, dan itu
+hanya boleh kamu. Jadi angka "1 1 1 ..." di bawah belum pernah saya lihat sendiri.
+
+DI VM JENDELA (sedang jalan):
+   1. Pasang (otomatis mengambil kexts/XeGfx13-v12; baris pertama harus menyebut "XgCompat13 1.2.0"), lalu restart macOS:
+        bash ~/metal-stack/phase2/kext-install.sh install
+   2. Uji-diri (tanpa GPU):
+        sudo kmutil load -b org.local.XgCompat13 && sysctl -n debug.xgcompat13_selftest
+      Harus:  v1.2.0 PASS | 3+1+5 pages (...) | kernel: 1 0 0 1 1 0 0 0 0 | touch: 1 1 1 1 1 1 1 1 1 |
+              wrapper(prefault=1): 1 1 1 1 1 1 1 1 1 | data 9/9 | under lock: 9 pages written with preemption disabled
+      - "wrapper" bukan sembilan angka 1, atau FAIL  -> JANGAN sesi; kirim barisnya.
+      - "touch" bukan sembilan 1 tapi "wrapper" sembilan 1 -> sentuhan saja tidak cukup, cadangan wireRange yang bekerja:
+        boleh lanjut, tapi sebutkan saat melapor.
+      - bagian "under lock" hanya dijalankan kalau semua halaman sudah terdaftar; kalau VM panic TEPAT di perintah ini,
+        berarti pmap_find_phys bukan penguji yang benar -> jangan sesi, laporkan (VM jendela cukup dinyalakan lagi).
+      Tambahan (hanya di jendela, tidak wajib):  sysctl -n debug.xgcompat13_selftest_wire   -> "PASS ... after wireRange + unwire: 1 x 9"
+   3. Shut Down, snapshot pra-sesi4:
+        /home/USER/VMs/macos/lab/qemu/bin/qemu-img snapshot -c pra-sesi4 /home/USER/VMs/ventura/ventura.qcow2
+   4. /home/USER/VMs/ventura/igpu-ventura.sh preflight ;  sudo /home/USER/VMs/ventura/igpu-ventura.sh first
+      `baseline` kini menolak XgCompat13 1.0.x dan 1.1.x; `compat` mencetak baris uji-diri lengkap dan berhenti kalau bukan
+      PASS dengan sembilan angka 1, data 9/9 dan tulis-di-bawah-lock.
+   Snapshot yang ada: pra-kext, pra-sesi2 (1.0.0), pra-sesi3 (1.1.0).
+
+==================================================================================================================
+PERCOBAAN KEDUA (setelah panic stage 4, 29 Nov 13:02) -- baca bagian ini dulu; bagian lama di bawah tetap berlaku
+kecuali yang disebut di sini. Tidak ada langkah yang menulis firmware fisik.
+
+SEBAB PANIC (ringkas; rinci di LOG.txt fase 4): XeGfx memetakan halaman-halaman buffer GuC CT ke kernel lewat IOKit.
+IOKit hanya memasukkan halaman PERTAMA tiap potongan fisik ke tabel halaman; sisanya baru masuk saat pertama disentuh.
+Halaman ke-2 buffer itu pertama kali disentuh di dalam spinlock, tempat kernel tidak boleh menangani page fault
+-> panic ("PL: 1, VF: 5"). Urutan halaman yang diberikan kernel 13 berbeda dari 15, jadi di Sequoia lubang ini tidak
+terpicu. Perbaikan: XgCompat13 1.1.0 menyentuh semua halaman tiap pemetaan semacam itu segera setelah dibuat, dan satu
+nama impor di XeGfx.kext diarahkan ke situ (16 byte di tabel nama; kode XeGfx tidak berubah). SUDAH dibangun dan lolos
+uji taut; BELUM pernah dimuat (memasang kext hanya boleh kamu).
+
+A2. DI VM JENDELA (start-ventura.sh)
+   1. Pasang pasangan kext baru (skrip otomatis memilih kexts/XeGfx13-v11):
+        bash ~/metal-stack/phase2/kext-install.sh install
+      Baris pertama harus menyebut "XgCompat13 1.1.0". Restart macOS, lalu:
+        bash ~/metal-stack/phase2/kext-install.sh status        -> org.local.XgCompat13  1.1.0
+   2. Uji tanpa GPU (aman, tidak bisa panic karena tidak menyentuh halaman di dalam lock):
+        sudo kmutil load -b org.local.XgCompat13
+        sysctl debug.xgcompat13_selftest
+      Harus berakhir dengan:  ...createMappingInTask: 1 0 1 | after the XgCompat13 wrapper (prefault=1): 1 1 1
+        "1 0 1"  = bukti sebab panic di kernel ini (halaman tengah tidak dimasukkan IOKit)
+        "1 1 1"  = pembungkus menutup lubangnya
+      Kalau bagian pertama ternyata "1 1 1": penjelasan saya SALAH untuk kernel ini -> jangan sesi dulu, laporkan.
+      Kalau bagian kedua bukan "1 1 1": perbaikan tidak bekerja -> jangan sesi, laporkan.
+   3. (dianjurkan) muat XeGfx di jendela dan jalankan stage 1 saja (uji-diri vmap XeGfx; tidak butuh GPU):
+        sudo kmutil load -b org.watchthelight.XeGfx && sudo sysctl debug.xegfx_stage=1 && sysctl debug.xgcompat13_stats
+      stats harus menunjukkan calls >= 1 (artinya panggilan XeGfx memang lewat pembungkus). Jangan stage 2 ke atas.
+   4. Shut Down. Snapshot:
+        /home/USER/VMs/macos/lab/qemu/bin/qemu-img snapshot -c pra-sesi3 /home/USER/VMs/ventura/ventura.qcow2
+        cp -p /home/USER/VMs/ventura/vars-ventura.fd /home/USER/VMs/ventura/build-notes/vars-ventura.fd.pra-sesi3
+
+C2. SESI
+        /home/USER/VMs/ventura/igpu-ventura.sh preflight
+        sudo /home/USER/VMs/ventura/igpu-ventura.sh first
+   Yang berbeda dari percobaan pertama:
+   - langkah `baseline` MENOLAK memuat apa pun kalau XgCompat13 masih 1.0.0 atau XeGfx belum diarahkan ke pembungkus
+   - langkah `compat` menjalankan uji-diri di atas dan berhenti kalau hasilnya bukan 1 1 1
+   - tiap `stage N` mencatat dulu (sebelum stage) pemetaan kernel yang dibuat XeGfx: baris "XgCompat13: kernel map ...
+     N segment(s), pages a+b+..., K page(s) NOT entered" juga masuk serial.log
+   - kalau guest panic, sesi berakhir sendiri dalam beberapa detik dan KDE kembali (penjaga panic; tidak perlu
+     reboot tangan seperti kemarin)
+   Tanda stage 4 lolos (serial.log): "GT0: GUC: submission enabled", "SLPC enabled", "RC enabled",
+   "[drm] Initialized i915 1.6.0 for drmn0". Di sesi Sequoia yang baik stage 4 selesai beberapa detik.
+   Setelah itu wilayah yang belum pernah dicoba di macOS 13: stage 5-7 (stage 7 menyerahkan GPU ke XeGfxAccel -- pertama
+   kali kelas IOAcceleratorFamily2 13 benar-benar dipakai), xgprobe, lalu mtlprobe (plugin Metal + ANV).
+
+E2. KEMBALI: snapshot yang ada: pra-kext (tanpa kext), pra-sesi2 (kext 1.0.0, sesudah panic), pra-sesi3 (kext 1.1.0, kalau
+    langkah A2.4 dikerjakan). Perintah `snapshot -a <nama>` seperti di bagian E. Kembali ke pasangan kext lama tanpa
+    snapshot:  XG13=XeGfx13 bash ~/metal-stack/phase2/kext-install.sh install  (lalu restart) -- itu versi yang panic.
+
+==================================================================================================================
+SESI PASSTHROUGH PERTAMA UNTUK VENTURA -- daftar periksa (29 Nov 2026)
+
+Semua di bawah ini BELUM PERNAH dijalankan. Tidak ada langkah yang menulis firmware fisik laptop: iGPU hanya
+dipinjamkan ke QEMU (vfio) lalu dikembalikan ke i915, sama seperti sesi Sequoia. Yang bisa rusak paling buruk adalah
+disk Ventura (ventura.qcow2), dan itu bisa dikembalikan dari snapshot (bagian E).
+
+A. SEKALI SAJA, di VM jendela (start-ventura.sh, KDE tetap jalan)
+   1. Pasang kext (hanya kamu yang menjalankan ini; agen tidak diizinkan):
+        ssh -p 2225 -i /home/USER/VMs/macos/lab/id_lab macuser@127.0.0.1
+        bash ~/metal-stack/phase2/kext-install.sh install
+      lalu restart macOS (Apple > Restart), masuk lagi, dan:
+        bash ~/metal-stack/phase2/kext-install.sh status
+      Harus terlihat enam nama: org.local.XgCompat13, org.watchthelight.XeGfx, ...XeGfxAccel, ...XeGfxAGDC,
+      ...XeGfxIntelFB, org.local.XgFbMove. Tidak diharapkan ada permintaan "Allow" (SIP di VM ini sudah
+      mengizinkan kext). Kalau TERNYATA muncul "System Extension Blocked": System Settings > Privacy & Security >
+      gulir ke Security > Allow > Restart.
+      Kalau macOS tidak mau boot setelah ini: bagian E.
+   2. Pasang berkas sesi sisi-guest (tidak berbuat apa-apa tanpa iGPU):
+        bash ~/ventura-session-stage/install-session-files.sh
+   3. (dianjurkan) uji muat tanpa GPU, masih di jendela -- ini pertama kalinya XeGfx berjalan di kernel 13:
+        sudo kmutil load -b org.local.XgCompat13 && sudo kmutil load -b org.watchthelight.XeGfx
+        sysctl debug.xegfx_stage debug.xegfx_env
+      Harus keluar angka/teks, bukan "unknown oid". JANGAN mengisi debug.xegfx_stage di jendela.
+      Kalau VM panic di sini: restart VM, laporkan; jangan lanjut ke sesi.
+   4. Matikan macOS (Apple > Shut Down) sampai jendela QEMU hilang.
+
+B. SEBELUM SESI (di Linux, VM mati)
+   5. Snapshot baru, supaya keadaan "kext terpasang, belum pernah sesi" bisa dikembalikan:
+        /home/USER/VMs/macos/lab/qemu/bin/qemu-img snapshot -c pra-sesi1 /home/USER/VMs/ventura/ventura.qcow2
+        cp -p /home/USER/VMs/ventura/vars-ventura.fd /home/USER/VMs/ventura/build-notes/vars-ventura.fd.pra-sesi1
+   6. Cek kesiapan (tidak mengubah apa pun):
+        /home/USER/VMs/ventura/igpu-ventura.sh preflight
+      Semua harus [ok]. "[GAGAL] ada VM macOS yang sedang jalan" = VM jendela belum mati.
+   7. Simpan semua pekerjaan di KDE. Sesi mematikan KDE.
+
+C. SESI PERTAMA (mode `first`: hati-hati, otomatis, TIDAK memindah desktop ke GPU)
+        sudo /home/USER/VMs/ventura/igpu-ventura.sh first
+      (sudo mungkin minta kata sandi: aturan tanpa-kata-sandi yang ada hanya untuk skrip lab.) Ketik YA.
+   Yang terlihat di panel, kira-kira:
+      0:00  layar KDE mati, gelap beberapa detik
+      ~0:10 menu OpenCore sebentar (2 dtk), lalu teks boot putih kecil (verbose) selama ~30-60 dtk
+      ~1:00-1:30  layar login macOS 13 (digambar CPU lewat XeGfxIntelFB; resolusi panel asli)
+      setelah itu host memuat kext satu per satu lewat SSH. Layar login tetap; boleh berkedip/gelap sesaat di
+      sekitar stage 4-7 (driver i915 mengambil alih GPU). Kursor/keyboard hidup tapi tidak perlu disentuh.
+      Tidak ada tanda "selesai" di layar: desktop memang TIDAK pindah ke GPU di mode ini.
+   Berakhir sendiri: paling lama 20 menit sejak mulai (FIRST_MAX=1200), lalu macOS dimatikan dan KDE kembali
+      (layar login KDE muncul ~20-40 dtk setelah macOS mati).
+   Mau selesai lebih cepat: tekan tombol power SEKALI (tidak mematikan laptop; mengakhiri sesi dengan rapi).
+      Tunggu sampai 1,5 menit setelah menekan. Jangan Apple > Shut Down di sesi pertama: kalau XeGfx ternyata tidak
+      termuat, cara itu pernah mereset laptop di sesi Sequoia tanpa driver (27 Nov 23:15).
+
+D. KAPAN MENGANGGAP MACET, DAN APA YANG TERJADI SENDIRI
+   - Layar gelap terus sejak awal > 3 menit: guest tidak boot. Tekan tombol power sekali, tunggu 1,5 menit.
+   - macOS panic (teks panic, atau layar beku/boot ulang sendiri ke teks verbose lagi): TIDAK perlu berbuat apa-apa.
+     Host mencatat langkah terakhir, tidak memuat apa pun lagi, dan sesi tetap berakhir di menit ke-20 (atau tombol power).
+   - Tombol power ditekan tapi 2 menit tidak ada perubahan: tunggu. Penjaga "deadman" me-REBOOT laptop sendiri
+     27,5 menit setelah sesi mulai (FIRST_MAX + 150 + 300 dtk) kalau skrip macet total.
+   - KDE tidak kembali setelah macOS mati (iGPU gagal kembali ke i915): skrip me-reboot laptop sendiri 5 dtk kemudian.
+   - Darurat terakhir: tahan tombol power 10 detik (mati paksa). Disk Ventura mungkin perlu bagian E; Linux tidak
+     terpengaruh (tidak ada perubahan permanen di host).
+   - Suara Linux hilang setelah sesi: sudah ditangani seperti lab (penguat CS35L41 + restart WirePlumber 12 dtk
+     kemudian). Manual: sudo bash ~/VMs/macos/lab/uji-audio-rebind.sh. Layar tidak kembali tapi laptop hidup:
+     sudo /home/USER/VMs/ventura/igpu-ventura.sh restore  (dari TTY/SSH).
+
+   SESUDAHNYA, di KDE: hasilnya ada di /home/USER/VMs/ventura/logs/latest/
+     host.log                         ringkasan; cari baris "first: LANGKAH n ... DIMULAI / selesai rc=" dan "BERHENTI di"
+     gop-lpc-solo/first-NN-*.log      keluaran tiap langkah (baris terakhir "HASIL: ...")
+     gop-lpc-solo/serial.log          log kernel macOS (panic ada di sini)
+     gop-lpc-solo/guest-first-steps.log, nvmtl.log, guest-diagnostic-reports.tar
+   Lalu periksa: "cek log ventura" (folder di atas; "cek log lab" tetap berarti Sequoia).
+
+   URUTAN SELANJUTNYA
+     first lolos semua langkah (termasuk "mtlprobe exit 0")  -> boleh coba:  sudo /home/USER/VMs/ventura/igpu-ventura.sh session
+        (itu yang memindah WindowServer ke GPU; layar gelap sebentar; penjaga di guest mencabut WindowServer dari daftar
+        izin kalau ia crash > 2 kali). Autostart di guest tetap MATI sampai session terbukti stabil.
+     first berhenti di suatu langkah  -> jangan ulangi begitu saja; kirim lognya dulu.
+     Mengulang sebagian langkah saja:  sudo FIRST_STEPS="baseline compat fbmove xegfx stage:1 stage:2" /home/USER/VMs/ventura/igpu-ventura.sh first
+
+E. KALAU DISK VENTURA RUSAK / macOS TIDAK MAU BOOT   (VM harus mati; cek: pgrep -a qemu-system)
+     lihat snapshot:   /home/USER/VMs/macos/lab/qemu/bin/qemu-img snapshot -l /home/USER/VMs/ventura/ventura.qcow2
+     kembali ke sebelum sesi pertama (kext terpasang):
+        /home/USER/VMs/macos/lab/qemu/bin/qemu-img snapshot -a pra-sesi1 /home/USER/VMs/ventura/ventura.qcow2
+        cp /home/USER/VMs/ventura/build-notes/vars-ventura.fd.pra-sesi1 /home/USER/VMs/ventura/vars-ventura.fd
+     kembali ke sebelum kext dipasang (keadaan 29 Nov 08:56; berkas di /Library/GPUBundles tetap, kext tidak ada):
+        /home/USER/VMs/macos/lab/qemu/bin/qemu-img snapshot -a pra-kext /home/USER/VMs/ventura/ventura.qcow2
+        cp /home/USER/VMs/ventura/build-notes/vars-ventura.fd.pra-kext /home/USER/VMs/ventura/vars-ventura.fd
+     Setelah `snapshot -a`, semua yang ditulis ke disk sesudah snapshot itu hilang (itu tujuannya).
+     Mencopot kext tanpa snapshot (kalau macOS masih boot):  bash ~/metal-stack/phase2/kext-install.sh uninstall ; restart.
+     VM Sequoia (/home/USER/VMs/macos) tidak tersentuh oleh semua ini.

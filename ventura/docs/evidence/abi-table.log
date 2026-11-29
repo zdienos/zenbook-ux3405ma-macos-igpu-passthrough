@@ -1,0 +1,337 @@
+22H722/System/Library/Extensions/IOAcceleratorFamily2.kext/Contents/MacOS/IOAcceleratorFamily2: 64 classes, 64 with vtable, 61 with size, extrel 8715 locrel 2260 chained False
+unresolved slots: 0
+   version: 475.40.6
+22H722/System/Library/Extensions/IOGraphicsFamily.kext/IOGraphicsFamily: 28 classes, 28 with vtable, 28 with size, extrel 6568 locrel 1285 chained False
+unresolved slots: 0
+   version: 597
+22H722/System/Library/Extensions/IONDRVSupport.kext/Contents/MacOS/IONDRVSupport: 4 classes, 4 with vtable, 4 with size, extrel 752 locrel 159 chained False
+unresolved slots: 0
+   version: 597
+22H722/System/Library/Extensions/AppleGraphicsControl.kext/Contents/PlugIns/AppleGraphicsDeviceControl.kext/Contents/MacOS/AppleGraphicsDeviceControl: 3 classes, 3 with vtable, 3 with size, extrel 1179 locrel 79 chained False
+unresolved slots: 0
+   version: 7.1.19
+22H722/System/Library/Extensions/IOSurface.kext/Contents/MacOS/IOSurface: 23 classes, 23 with vtable, 23 with size, extrel 1756 locrel 686 chained False
+unresolved slots: 0
+   version: 336.60.1
+22H722/System/Library/Kernels/kernel: 153 classes, 152 with vtable, 147 with size, extrel 0 locrel 61786 chained False
+unresolved slots: 289
+24H32/System/Library/Extensions/IOAcceleratorFamily2.kext/Contents/MacOS/IOAcceleratorFamily2: 64 classes, 64 with vtable, 61 with size, extrel 8715 locrel 2260 chained False
+unresolved slots: 0
+   version: 485.2
+24H32/System/Library/Extensions/IOGraphicsFamily.kext/IOGraphicsFamily: 28 classes, 28 with vtable, 28 with size, extrel 6568 locrel 1285 chained False
+unresolved slots: 0
+   version: 599
+24H32/System/Library/Extensions/IONDRVSupport.kext/Contents/MacOS/IONDRVSupport: 4 classes, 4 with vtable, 4 with size, extrel 752 locrel 159 chained False
+unresolved slots: 0
+   version: 599
+24H32/System/Library/Extensions/AppleGraphicsControl.kext/Contents/PlugIns/AppleGraphicsDeviceControl.kext/Contents/MacOS/AppleGraphicsDeviceControl: 3 classes, 3 with vtable, 3 with size, extrel 1179 locrel 79 chained False
+unresolved slots: 0
+   version: 8.1.10
+24H32/System/Library/Extensions/IOSurface.kext/Contents/MacOS/IOSurface: 24 classes, 24 with vtable, 24 with size, extrel 1807 locrel 740 chained False
+unresolved slots: 0
+   version: 372.5.2
+24H32/System/Library/Kernels/kernel: 157 classes, 156 with vtable, 151 with size, extrel 0 locrel 65246 chained False
+unresolved slots: 420
+
+===== 1. instance sizes: header (Sequoia) / measured 15.8.1 / measured 13.7.7
+Traceback (most recent call last):
+  File "<stdin>", line 7, in <module>
+  File "<stdin>", line 5, in load
+KeyError: 'classes'
+
+===== 2. vtables 15.8.1 (A) vs 13.7.7 (B)
+--- iofam
+IOAccelFenceMachine                size 0x90 / 0x88   slots 35 / 35   DIFFERENT
+IOAccelMTLEvent2                   size 0x290 / 0x288   slots 36 / 36   DIFFERENT
+    slot  35 (+0x118): A IOAccelMTLEvent2::initWithAcceleratorNamespace(IOGraphicsAccelerator2*, IOAccelNamespace*, unsigned long long) | B IOAccelMTLEvent2::initWithAcceleratorNamespace(IOGraphicsAccelerator2*, IOAccelNamespace*)
+    1 differing slot(s)
+classes compared: 62 same, 2 different
+--- iogfx
+classes compared: 28 same, 0 different
+--- ndrv
+classes compared: 4 same, 0 different
+--- agdc
+classes compared: 3 same, 0 different
+--- iosurf
+IOSurface                          size 0x3d8 / 0x4a0   slots 36 / 36   DIFFERENT
+IOSurfaceDeviceMemoryRegion        size 0x60 / 0x60   slots 47 / 47   DIFFERENT
+    slot  39 (+0x138): A IOSurfaceDeviceMemoryRegion::write_debug_info(OSDictionary*) | B IOSurfaceDeviceMemoryRegion::writeDebugInfo(OSDictionary*)
+    1 differing slot(s)
+IOSurfaceMemoryRegion              size 0x28 / 0x28   slots 46 / 46   DIFFERENT
+    slot  39 (+0x138): A IOSurfaceMemoryRegion::write_debug_info(OSDictionary*) | B IOSurfaceMemoryRegion::writeDebugInfo(OSDictionary*)
+    1 differing slot(s)
+IOSurfaceRoot                      size 0x4a0 / 0x470   slots 266 / 266   DIFFERENT
+IOSurfaceRootParavirtMapperInterface only in A
+IOSurfaceRootUserClient            size 0x148 / 0x138   slots 306 / 306   DIFFERENT
+IOSurfaceSharedEvent               size 0x60 / 0x58   slots 36 / 35   DIFFERENT
+    slot   2 (+0x10): A IOSurfaceSharedEvent::release(int) const | B OSObject::release(int) const
+    slot   3 (+0x18): A IOSurfaceSharedEvent::getRetainCount() const | B OSObject::getRetainCount() const
+    slot   4 (+0x20): A IOSurfaceSharedEvent::retain() const | B OSObject::retain() const
+    slot   5 (+0x28): A IOSurfaceSharedEvent::release() const | B OSObject::release() const
+    slot   9 (+0x48): A IOSurfaceSharedEvent::taggedRetain(void const*) const | B OSObject::taggedRetain(void const*) const
+    slot  10 (+0x50): A IOSurfaceSharedEvent::taggedRelease(void const*) const | B OSObject::taggedRelease(void const*) const
+    slot  11 (+0x58): A IOSurfaceSharedEvent::taggedRelease(void const*, int) const | B OSObject::taggedRelease(void const*, int) const
+    slot  35 (+0x118): A IOSurfaceSharedEvent::finalize() | B -
+    8 differing slot(s)
+classes compared: 17 same, 6 different
+--- kernel
+IOBigMemoryCursor                  size 0x30 / 0x30   slots 39 / 39   DIFFERENT
+    slot  38 (+0x130): A ?0xffffff8000a206d0 | B ?0xffffff8000a443d0
+    1 differing slot(s)
+IOBufferMemoryDescriptor           size 0xe8 / 0xe8   slots 95 / 95   DIFFERENT
+    slot  60 (+0x1e0): A IOGeneralMemoryDescriptor::readBytes(unsigned long long, void*, unsigned long long) | B IOMemoryDescriptor::readBytes(unsigned long long, void*, unsigned long long)
+    slot  61 (+0x1e8): A IOGeneralMemoryDescriptor::writeBytes(unsigned long long, void const*, unsigned long long) | B IOMemoryDescriptor::writeBytes(unsigned long long, void const*, unsigned long long)
+    slot  67 (+0x218): A IOGeneralMemoryDescriptor::makeMapping(IOMemoryDescriptor*, task*, unsigned long long, unsigned int, unsigned long long, unsigned long long) | B IOMemoryDescriptor::makeMapping(IOMemoryDescriptor*, task*, unsigned long long, unsigned int, unsigned long long, unsigned long long)
+    3 differing slot(s)
+IODTNVRAM                          size 0xb8 / 0xd0   slots 278 / 277   DIFFERENT
+    slot  94 (+0x2f0): A IODTNVRAM::dictionaryWithProperties() const | B IORegistryEntry::dictionaryWithProperties() const
+    slot 269 (+0x868): A IODTNVRAM::getVarDict(OSSharedPtr<OSDictionary>&) | B IODTNVRAM::readXPRAM(unsigned long long, unsigned char*, unsigned long long)
+    slot 270 (+0x870): A IODTNVRAM::readXPRAM(unsigned long long, unsigned char*, unsigned long long) | B IODTNVRAM::writeXPRAM(unsigned long long, unsigned char*, unsigned long long)
+    slot 271 (+0x878): A IODTNVRAM::writeXPRAM(unsigned long long, unsigned char*, unsigned long long) | B IODTNVRAM::readNVRAMProperty(IORegistryEntry*, OSSymbol const**, OSData**)
+    slot 272 (+0x880): A IODTNVRAM::readNVRAMProperty(IORegistryEntry*, OSSymbol const**, OSData**) | B IODTNVRAM::writeNVRAMProperty(IORegistryEntry*, OSSymbol const*, OSData*)
+    slot 273 (+0x888): A IODTNVRAM::writeNVRAMProperty(IORegistryEntry*, OSSymbol const*, OSData*) | B IODTNVRAM::getNVRAMPartitions()
+    slot 274 (+0x890): A IODTNVRAM::getNVRAMPartitions() | B IODTNVRAM::readNVRAMPartition(OSSymbol const*, unsigned long long, unsigned char*, unsigned long long)
+    slot 275 (+0x898): A IODTNVRAM::readNVRAMPartition(OSSymbol const*, unsigned long long, unsigned char*, unsigned long long) | B IODTNVRAM::writeNVRAMPartition(OSSymbol const*, unsigned long long, unsigned char*, unsigned long long)
+    slot 276 (+0x8a0): A IODTNVRAM::writeNVRAMPartition(OSSymbol const*, unsigned long long, unsigned char*, unsigned long long) | B IODTNVRAM::savePanicInfo(unsigned char*, unsigned long long)
+    slot 277 (+0x8a8): A IODTNVRAM::savePanicInfo(unsigned char*, unsigned long long) | B -
+    10 differing slot(s)
+IODTNVRAMFormatHandler             size ? / ?   slots 331 / 175   DIFFERENT
+    slot  14 (+0x70): A ___cxa_pure_virtual | B 0
+    slot  15 (+0x78): A 0 | B ?0x3c
+    slot  16 (+0x80): A 0 | B ?0xffffff8000b35fa0
+    slot  17 (+0x88): A ?0xc | B ?0xffffff8000bd26f2
+    slot  18 (+0x90): A ?0xffffff8000b213a0 | B ?0xffffff8000bd2704
+    slot  19 (+0x98): A ?0xffffff8000bc3402 | B ?0x3c
+    slot  20 (+0xa0): A ?0xffffff8000bc3417 | B ?0xffffff8000b35fa0
+    slot  21 (+0xa8): A ?0x3c | B ?0xffffff8000bd2726
+    slot  22 (+0xb0): A ?0xffffff8000b213b0 | B ?0xffffff8000bd2736
+    slot  23 (+0xb8): A ?0xffffff8000bc344e | B 0
+    slot  24 (+0xc0): A ?0xffffff8000bc3460 | B ?0xffffff8000b35fe0
+    slot  25 (+0xc8): A ?0xc | B 0
+    316 differing slot(s)
+IODataQueue                        size 0x20 / 0x20   slots 93 / 93   DIFFERENT
+    slot  47 (+0x178): A ?0xffffff8000bc4b2b | B ?0xffffff8000bd3a59
+    slot  48 (+0x180): A ?0xffffff8000a58de0 | B ?0xffffff8000a7a530
+    slot  49 (+0x188): A ?0xffffff8000bcd458 | B ?0xffffff8000bdbe44
+    slot  50 (+0x190): A ?0xffffff8000b414c8 | B ?0xffffff8000b54f78
+    slot  56 (+0x1c0): A ?0xffffff8000efbb50 | B ?0xffffff8000ef07a0
+    slot  58 (+0x1d0): A ?0xffffff8000bc4b35 | B ?0xffffff8000bd3a63
+    slot  60 (+0x1e0): A ?0xffffff8000bcd1b8 | B ?0xffffff8000bdbba4
+    slot  61 (+0x1e8): A ?0xffffff8000bc4b46 | B ?0xffffff8000bd3a74
+    slot  63 (+0x1f8): A ?0xffffff8000efbb50 | B ?0xffffff8000ef07a0
+    slot  68 (+0x220): A ?0xffffff8000bc4de5 | B ?0xffffff8000bd3da8
+    slot  69 (+0x228): A ?0xffffff8000a58e10 | B ?0xffffff8000a7a570
+    slot  70 (+0x230): A ?0xffffff8000bc4ded | B ?0xffffff8000bd3db0
+    23 differing slot(s)
+IOExclaveProxy                     only in A
+IOExtensiblePaniclog               only in A
+IOGeneralMemoryDescriptor          size 0xb0 / 0xb0   slots 72 / 72   DIFFERENT
+    slot  60 (+0x1e0): A IOGeneralMemoryDescriptor::readBytes(unsigned long long, void*, unsigned long long) | B IOMemoryDescriptor::readBytes(unsigned long long, void*, unsigned long long)
+    slot  61 (+0x1e8): A IOGeneralMemoryDescriptor::writeBytes(unsigned long long, void const*, unsigned long long) | B IOMemoryDescriptor::writeBytes(unsigned long long, void const*, unsigned long long)
+    slot  67 (+0x218): A IOGeneralMemoryDescriptor::makeMapping(IOMemoryDescriptor*, task*, unsigned long long, unsigned int, unsigned long long, unsigned long long) | B IOMemoryDescriptor::makeMapping(IOMemoryDescriptor*, task*, unsigned long long, unsigned int, unsigned long long, unsigned long long)
+    3 differing slot(s)
+IOGuardPageMemoryDescriptor        size 0xc0 / 0xc0   slots 73 / 73   DIFFERENT
+    slot  60 (+0x1e0): A IOGeneralMemoryDescriptor::readBytes(unsigned long long, void*, unsigned long long) | B IOMemoryDescriptor::readBytes(unsigned long long, void*, unsigned long long)
+    slot  61 (+0x1e8): A IOGeneralMemoryDescriptor::writeBytes(unsigned long long, void const*, unsigned long long) | B IOMemoryDescriptor::writeBytes(unsigned long long, void const*, unsigned long long)
+    slot  67 (+0x218): A IOGeneralMemoryDescriptor::makeMapping(IOMemoryDescriptor*, task*, unsigned long long, unsigned int, unsigned long long, unsigned long long) | B IOMemoryDescriptor::makeMapping(IOMemoryDescriptor*, task*, unsigned long long, unsigned int, unsigned long long, unsigned long long)
+    3 differing slot(s)
+IOLittleMemoryCursor               size 0x30 / 0x30   slots 39 / 39   DIFFERENT
+    slot  38 (+0x130): A ?0xffffff8000a20ab0 | B ?0xffffff8000a447e0
+    1 differing slot(s)
+IOMachPort                         size 0x38 / 0x30   slots 35 / 35   DIFFERENT
+IONVRAMCHRPHandler                 size ? / ?   slots 15 / 14   DIFFERENT
+    slot  14 (+0x70): A IONVRAMCHRPHandler::getVarDict(OSSharedPtr<OSDictionary>&) | B -
+    1 differing slot(s)
+IONVRAMV3Handler                   size ? / ?   slots 15 / 14   DIFFERENT
+    slot  14 (+0x70): A IONVRAMV3Handler::getVarDict(OSSharedPtr<OSDictionary>&) | B -
+    1 differing slot(s)
+IONaturalMemoryCursor              size 0x30 / 0x30   slots 39 / 39   DIFFERENT
+    slot  38 (+0x130): A ?0xffffff8000a202f0 | B ?0xffffff8000a43fc0
+    1 differing slot(s)
+IOPMClientAck                      only in A
+IOPMrootDomain                     size 0x3b0 / 0x3a8   slots 272 / 272   DIFFERENT
+IOPerfControlClient                size 0x70 / 0x68   slots 43 / 43   DIFFERENT
+IOPerfControlWorkContext           size 0x50 / 0x48   slots 35 / 35   DIFFERENT
+IOProviderPropertyMerger           only in A
+IOSKMemoryBuffer                   size 0x120 / 0x118   slots 95 / 95   DIFFERENT
+    slot  60 (+0x1e0): A IOGeneralMemoryDescriptor::readBytes(unsigned long long, void*, unsigned long long) | B IOMemoryDescriptor::readBytes(unsigned long long, void*, unsigned long long)
+    slot  61 (+0x1e8): A IOGeneralMemoryDescriptor::writeBytes(unsigned long long, void const*, unsigned long long) | B IOMemoryDescriptor::writeBytes(unsigned long long, void const*, unsigned long long)
+    slot  67 (+0x218): A IOGeneralMemoryDescriptor::makeMapping(IOMemoryDescriptor*, task*, unsigned long long, unsigned int, unsigned long long, unsigned long long) | B IOMemoryDescriptor::makeMapping(IOMemoryDescriptor*, task*, unsigned long long, unsigned int, unsigned long long, unsigned long long)
+    3 differing slot(s)
+IOServicePM                        size 0x298 / 0x290   slots 35 / 35   DIFFERENT
+IOUserClient2022                   size 0xd8 / 0xd8   slots 394 / 384   DIFFERENT
+    slot 306 (+0x990): A RootDomainUserClient::externalMethodDispatched(OSObject*, void*, IOExternalMethodArguments*) | B 0
+    slot 307 (+0x998): A ?0x2 | B RootDomainUserClient::externalMethodDispatched(OSObject*, void*, IOExternalMethodArguments*)
+    slot 308 (+0x9a0): A ?0x1 | B ?0x2
+    slot 309 (+0x9a8): A 0 | B ?0x1
+    slot 311 (+0x9b8): A RootDomainUserClient::externalMethodDispatched(OSObject*, void*, IOExternalMethodArguments*) | B 0
+    slot 312 (+0x9c0): A ?0x1 | B RootDomainUserClient::externalMethodDispatched(OSObject*, void*, IOExternalMethodArguments*)
+    slot 314 (+0x9d0): A 0 | B ?0x1
+    slot 316 (+0x9e0): A RootDomainUserClient::externalMethodDispatched(OSObject*, void*, IOExternalMethodArguments*) | B 0
+    slot 317 (+0x9e8): A 0 | B RootDomainUserClient::externalMethodDispatched(OSObject*, void*, IOExternalMethodArguments*)
+    slot 318 (+0x9f0): A ?0x1 | B 0
+    slot 319 (+0x9f8): A 0 | B ?0x1
+    slot 321 (+0xa08): A RootDomainUserClient::externalMethodDispatched(OSObject*, void*, IOExternalMethodArguments*) | B 0
+    58 differing slot(s)
+IOUserServer                       size 0x158 / 0x150   slots 305 / 305   DIFFERENT
+    slot 209 (+0x688): A IOUserServer::getWorkLoop() const | B IOService::getWorkLoop() const
+    1 differing slot(s)
+OSIterator                         size 0x10 / 0x10   slots 42 / 67   DIFFERENT
+    slot  42 (+0x150): A - | B 0
+    slot  43 (+0x158): A - | B 0
+    slot  44 (+0x160): A - | B ?0x20
+    slot  45 (+0x168): A - | B ?0xffffff8000bd954b
+    slot  46 (+0x170): A - | B 0
+    slot  47 (+0x178): A - | B __NSConcreteGlobalBlock
+    slot  48 (+0x180): A - | B ?0x50000000
+    slot  49 (+0x188): A - | B ?0xffffff8000a0c920
+    slot  50 (+0x190): A - | B ?0xffffff8000edb7a8
+    slot  51 (+0x198): A - | B 0
+    slot  52 (+0x1a0): A - | B ?0x20
+    slot  53 (+0x1a8): A - | B ?0xffffff8000bd954b
+    25 differing slot(s)
+OSKext                             size 0xe0 / 0xe0   slots 102 / 101   DIFFERENT
+    slot  96 (+0x300): A OSKext::isSpecialKernelBinary() | B OSKext::isLoadableInSafeBoot()
+    slot  97 (+0x308): A OSKext::isLoadableInSafeBoot() | B OSKext::isPrelinked()
+    slot  98 (+0x310): A OSKext::isPrelinked() | B OSKext::isLoaded()
+    slot  99 (+0x318): A OSKext::isLoaded() | B OSKext::isStarted()
+    slot 100 (+0x320): A OSKext::isStarted() | B OSKext::isCPPInitialized()
+    slot 101 (+0x328): A OSKext::isCPPInitialized() | B -
+    6 differing slot(s)
+OSMetaClassBase                    size ? / ?   slots 119 / 119   DIFFERENT
+    slot  21 (+0xa8): A ?0xffffff8000e95390 | B ?0xffffff8000e8da40
+    slot  23 (+0xb8): A ?0xffffff8000bbd361 | B ?0xffffff8000bcc954
+    slot  25 (+0xc8): A ?0xffffff8000bc8693 | B ?0xffffff8000bd706f
+    slot  26 (+0xd0): A ?0xffffff8000b414c8 | B ?0xffffff8000b54f78
+    slot  31 (+0xf8): A ?0xffffff8000e958b0 | B ?0xffffff8000e8df60
+    slot  33 (+0x108): A ?0xffffff8000bbd36f | B ?0xffffff8000bcc962
+    slot  35 (+0x118): A ?0xffffff8000bc8693 | B ?0xffffff8000bd706f
+    slot  36 (+0x120): A ?0xffffff8000b414c8 | B ?0xffffff8000b54f78
+    slot  43 (+0x158): A ?0xffffff8000bbd37d | B ?0xffffff8000bcc970
+    slot  45 (+0x168): A ?0xffffff8000bcd1f9 | B ?0xffffff8000bdbbe5
+    slot  46 (+0x170): A ?0xffffff8000b414c8 | B ?0xffffff8000b54f78
+    slot  51 (+0x198): A ?0xffffff8000e95ac8 | B ?0xffffff8000e8e168
+    38 differing slot(s)
+OSMetaClassMeta                    size ? / ?   slots 26 / 26   DIFFERENT
+    slot   0 (+0x0): A ?0xffffff80009615b0 | B ?0xffffff8000989ff0
+    slot   1 (+0x8): A ?0xffffff80009616c0 | B ?0xffffff800098a130
+    2 differing slot(s)
+OSObject                           size 0x10 / 0x10   slots 43 / 43   DIFFERENT
+    slot  38 (+0x130): A ?0xffffff8000bcb142 | B ?0xffffff8000bd9aeb
+    slot  42 (+0x150): A ?0xffffff8000bcb142 | B ?0xffffff8000bd9aeb
+    2 differing slot(s)
+OSString                           size 0x20 / 0x20   slots 130 / 61   DIFFERENT
+    slot  61 (+0x1e8): A 0 | B -
+    slot  62 (+0x1f0): A 0 | B -
+    slot  63 (+0x1f8): A 0 | B -
+    slot  64 (+0x200): A ?0xffffff80009984f0 | B -
+    slot  65 (+0x208): A ?0xffffff8000998600 | B -
+    slot  66 (+0x210): A OSMetaClass::release(int) const | B -
+    slot  67 (+0x218): A OSMetaClass::getRetainCount() const | B -
+    slot  68 (+0x220): A OSMetaClass::retain() const | B -
+    slot  69 (+0x228): A OSMetaClass::release() const | B -
+    slot  70 (+0x230): A OSMetaClass::serialize(OSSerialize*) const | B -
+    slot  71 (+0x238): A OSMetaClass::getMetaClass() const | B -
+    slot  72 (+0x240): A OSMetaClassBase::isEqualTo(OSMetaClassBase const*) const | B -
+    69 differing slot(s)
+classes compared: 128 same, 25 different
+
+===== 3. our kexts against Apple's base classes
+XeGfxAccel/13/XeGfxAccel.kext/Contents/MacOS/XeGfxAccel: 16 classes, 16 with vtable, 16 with size, extrel 4220 locrel 536 chained False
+unresolved slots: 0
+--- accel13 against 22H722
+IOAccelNMXCarrier      : IOService                    base slots 266  ours 266  inherited 263  overridden   3  size ours 0x88 base 0x88  OK
+IOAccelXeGfxDRMClient  : IOUserClient                 base slots 300  ours 300  inherited 295  overridden   5  size ours 0xd8 base 0xd8  OK
+NMX2DContext           : IOAccel2DContext2            base slots 368  ours 368  inherited 348  overridden  20  size ours 0x1100 base 0x1100  OK
+NMXAccel               : IOGraphicsAccelerator2       base slots 350  ours 350  inherited 313  overridden  37  size ours 0x1120 base 0xdd8  OK
+NMXCLContext           : IOAccelCLContext2            base slots 366  ours 366  inherited 349  overridden  17  size ours 0x10e8 base 0x10e8  OK
+NMXDisplayMachine      : IOAccelLegacyDisplayMachine  base slots 298  ours 298  inherited 292  overridden   6  size ours 0x1f8 base 0x1f8  OK
+NMXDisplayPipe         : IOAccelLegacyDisplayPipe     base slots 318  ours 318  inherited 304  overridden  14  size ours 0x3e8 base 0x380  OK
+NMXEventMachine        : IOAccelEventMachineFast2     base slots  95  ours  95  inherited  84  overridden  11  size ours 0xd30 base 0xd30  OK
+NMXGLContext           : IOAccelGLContext2            base slots 373  ours 373  inherited 342  overridden  31  size ours 0x1238 base 0x1238  OK
+NMXMemoryMap           : IOAccelMemoryMap             base slots  57  ours  57  inherited  48  overridden   9  size ours 0x140 base 0x118  OK
+NMXResource            : IOAccelResource2             base slots  79  ours  79  inherited  64  overridden  15  size ours 0x198 base 0x180  OK
+NMXSurface             : IOAccelLegacySurface         base slots 334  ours 334  inherited 303  overridden  31  size ours 0x13b0 base 0x13b0  OK
+NMXSysMemory           : IOAccelSysMemory             base slots  66  ours  66  inherited  57  overridden   9  size ours 0x198 base 0x198  OK
+NMXTask                : IOAccelTask                  base slots  51  ours  51  inherited  44  overridden   7  size ours 0x268 base 0x258  OK
+NMXVidMemory           : IOAccelVidMemory             base slots  69  ours  69  inherited  57  overridden  12  size ours 0x168 base 0x110  OK
+NMXVideoContext        : IOAccelVideoContext2         base slots 366  ours 366  inherited 347  overridden  19  size ours 0x10e8 base 0x10e8  OK
+classes with a mismatch: 0
+--- accel13 against 24H32
+IOAccelNMXCarrier      : IOService                    base slots 266  ours 266  inherited 263  overridden   3  size ours 0x88 base 0x88  OK
+IOAccelXeGfxDRMClient  : IOUserClient                 base slots 300  ours 300  inherited 295  overridden   5  size ours 0xd8 base 0xd8  OK
+NMX2DContext           : IOAccel2DContext2            base slots 368  ours 368  inherited 348  overridden  20  size ours 0x1100 base 0x1100  OK
+NMXAccel               : IOGraphicsAccelerator2       base slots 350  ours 350  inherited 313  overridden  37  size ours 0x1120 base 0xdd8  OK
+NMXCLContext           : IOAccelCLContext2            base slots 366  ours 366  inherited 349  overridden  17  size ours 0x10e8 base 0x10e8  OK
+NMXDisplayMachine      : IOAccelLegacyDisplayMachine  base slots 298  ours 298  inherited 292  overridden   6  size ours 0x1f8 base 0x1f8  OK
+NMXDisplayPipe         : IOAccelLegacyDisplayPipe     base slots 318  ours 318  inherited 304  overridden  14  size ours 0x3e8 base 0x380  OK
+NMXEventMachine        : IOAccelEventMachineFast2     base slots  95  ours  95  inherited  84  overridden  11  size ours 0xd30 base 0xd30  OK
+NMXGLContext           : IOAccelGLContext2            base slots 373  ours 373  inherited 342  overridden  31  size ours 0x1238 base 0x1238  OK
+NMXMemoryMap           : IOAccelMemoryMap             base slots  57  ours  57  inherited  48  overridden   9  size ours 0x140 base 0x118  OK
+NMXResource            : IOAccelResource2             base slots  79  ours  79  inherited  64  overridden  15  size ours 0x198 base 0x180  OK
+NMXSurface             : IOAccelLegacySurface         base slots 334  ours 334  inherited 303  overridden  31  size ours 0x13b0 base 0x13b0  OK
+NMXSysMemory           : IOAccelSysMemory             base slots  66  ours  66  inherited  57  overridden   9  size ours 0x198 base 0x198  OK
+NMXTask                : IOAccelTask                  base slots  51  ours  51  inherited  44  overridden   7  size ours 0x268 base 0x258  OK
+NMXVidMemory           : IOAccelVidMemory             base slots  69  ours  69  inherited  57  overridden  12  size ours 0x168 base 0x110  OK
+NMXVideoContext        : IOAccelVideoContext2         base slots 366  ours 366  inherited 347  overridden  19  size ours 0x10e8 base 0x10e8  OK
+classes with a mismatch: 0
+XeGfxAccel/xeflip/XeGfxAccel.kext/Contents/MacOS/XeGfxAccel: 16 classes, 16 with vtable, 13 with size, extrel 4254 locrel 604 chained False
+unresolved slots: 0
+--- accel-xeflip13 against 22H722
+IOAccelNMXCarrier      : IOService                    base slots 266  ours 266  inherited 263  overridden   3  size ours 0x88 base 0x88  OK
+IOAccelXeGfxDRMClient  : IOUserClient                 base slots 300  ours 300  inherited 295  overridden   5  size ours 0xd8 base 0xd8  OK
+NMX2DContext           : IOAccel2DContext2            base slots 368  ours 368  inherited 348  overridden  20  size ours 0x1100 base 0x1100  OK
+NMXCLContext           : IOAccelCLContext2            base slots 366  ours 366  inherited 349  overridden  17  size ours 0x10e8 base 0x10e8  OK
+NMXDisplayMachine      : IOAccelLegacyDisplayMachine  base slots 298  ours 298  inherited 292  overridden   6  size ours 0x1f8 base 0x1f8  OK
+NMXDisplayPipe         : IOAccelLegacyDisplayPipe     base slots 318  ours 318  inherited 304  overridden  14  size ours 0x3e8 base 0x380  OK
+NMXGLContext           : IOAccelGLContext2            base slots 373  ours 373  inherited 342  overridden  31  size ours 0x1238 base 0x1238  OK
+NMXMemoryMap           : IOAccelMemoryMap             base slots  57  ours  57  inherited  48  overridden   9  size ours 0x140 base 0x118  OK
+NMXResource            : IOAccelResource2             base slots  79  ours  79  inherited  64  overridden  15  size ours 0x198 base 0x180  OK
+NMXSysMemory           : IOAccelSysMemory             base slots  66  ours  66  inherited  57  overridden   9  size ours 0x198 base 0x198  OK
+NMXTask                : IOAccelTask                  base slots  51  ours  51  inherited  44  overridden   7  size ours 0x268 base 0x258  OK
+NMXVidMemory           : IOAccelVidMemory             base slots  69  ours  69  inherited  57  overridden  12  size ours 0x168 base 0x110  OK
+NMXVideoContext        : IOAccelVideoContext2         base slots 366  ours 366  inherited 347  overridden  19  size ours 0x10e8 base 0x10e8  OK
+classes with a mismatch: 0
+--- accel-xeflip13 against 24H32
+IOAccelNMXCarrier      : IOService                    base slots 266  ours 266  inherited 263  overridden   3  size ours 0x88 base 0x88  OK
+IOAccelXeGfxDRMClient  : IOUserClient                 base slots 300  ours 300  inherited 295  overridden   5  size ours 0xd8 base 0xd8  OK
+NMX2DContext           : IOAccel2DContext2            base slots 368  ours 368  inherited 348  overridden  20  size ours 0x1100 base 0x1100  OK
+NMXCLContext           : IOAccelCLContext2            base slots 366  ours 366  inherited 349  overridden  17  size ours 0x10e8 base 0x10e8  OK
+NMXDisplayMachine      : IOAccelLegacyDisplayMachine  base slots 298  ours 298  inherited 292  overridden   6  size ours 0x1f8 base 0x1f8  OK
+NMXDisplayPipe         : IOAccelLegacyDisplayPipe     base slots 318  ours 318  inherited 304  overridden  14  size ours 0x3e8 base 0x380  OK
+NMXGLContext           : IOAccelGLContext2            base slots 373  ours 373  inherited 342  overridden  31  size ours 0x1238 base 0x1238  OK
+NMXMemoryMap           : IOAccelMemoryMap             base slots  57  ours  57  inherited  48  overridden   9  size ours 0x140 base 0x118  OK
+NMXResource            : IOAccelResource2             base slots  79  ours  79  inherited  64  overridden  15  size ours 0x198 base 0x180  OK
+NMXSysMemory           : IOAccelSysMemory             base slots  66  ours  66  inherited  57  overridden   9  size ours 0x198 base 0x198  OK
+NMXTask                : IOAccelTask                  base slots  51  ours  51  inherited  44  overridden   7  size ours 0x268 base 0x258  OK
+NMXVidMemory           : IOAccelVidMemory             base slots  69  ours  69  inherited  57  overridden  12  size ours 0x168 base 0x110  OK
+NMXVideoContext        : IOAccelVideoContext2         base slots 366  ours 366  inherited 347  overridden  19  size ours 0x10e8 base 0x10e8  OK
+classes with a mismatch: 0
+XeGfxAGDC-worktree/XeGfxAGDC/XeGfxAGDC.kext/Contents/MacOS/XeGfxAGDC: 2 classes, 2 with vtable, 2 with size, extrel 627 locrel 101 chained False
+unresolved slots: 0
+--- agdc13 against 22H722
+XeGfxAGDCLoader        : IOService                    base slots 266  ours 266  inherited 261  overridden   5  size ours 0x88 base 0x88  OK
+XeGfxDeviceControl     : AppleGraphicsDeviceControl   base slots 276  ours 276  inherited 272  overridden   4  size ours 0x120 base 0x110  OK
+classes with a mismatch: 0
+--- agdc13 against 24H32
+XeGfxAGDCLoader        : IOService                    base slots 266  ours 266  inherited 261  overridden   5  size ours 0x88 base 0x88  OK
+XeGfxDeviceControl     : AppleGraphicsDeviceControl   base slots 276  ours 276  inherited 272  overridden   4  size ours 0x120 base 0x110  OK
+classes with a mismatch: 0
+XeGfxIntelFB-bootvram/XeGfxIntelFB/XeGfxIntelFB.kext/Contents/MacOS/XeGfxIntelFB: 2 classes, 2 with vtable, 2 with size, extrel 713 locrel 38 chained False
+unresolved slots: 0
+--- fb13 against 22H722
+XeGfxBacklight         : IODisplayParameterHandler    base slots 280  ours 280  inherited 271  overridden   9  size ours 0x90 base 0x88  OK
+XeGfxIntelFramebuffer  : IONDRVFramebuffer            base slots 394  ours 394  inherited 377  overridden  17  size ours 0x6b0 base 0x300  OK
+classes with a mismatch: 0
+--- fb13 against 24H32
+XeGfxBacklight         : IODisplayParameterHandler    base slots 280  ours 280  inherited 271  overridden   9  size ours 0x90 base 0x88  OK
+XeGfxIntelFramebuffer  : IONDRVFramebuffer            base slots 394  ours 394  inherited 377  overridden  17  size ours 0x6b0 base 0x300  OK
+classes with a mismatch: 0
+NMIntelFB/NMIntelFB.kext/Contents/MacOS/NMIntelFB: 1 classes, 1 with vtable, 1 with size, extrel 346 locrel 44 chained False
+unresolved slots: 0
+--- nmfb13 against 22H722
+NMIntelFB              : IOFramebuffer                base slots 350  ours 350  inherited 314  overridden  36  size ours 0x298 base 0x1d0  OK
+classes with a mismatch: 0
+--- nmfb13 against 24H32
+NMIntelFB              : IOFramebuffer                base slots 350  ours 350  inherited 314  overridden  36  size ours 0x298 base 0x1d0  OK
+classes with a mismatch: 0

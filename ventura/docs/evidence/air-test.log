@@ -1,0 +1,51 @@
+== air-runtime
+files: libLLVM.dylib libedit.0.dylib libffi.8.dylib libiconv.2.dylib libicudata.78.dylib libicuuc.78.dylib libncurses.6.dylib libxml2.16.dylib libz.1.dylib libzstd.1.dylib 
+179M
+libLLVM.dylib             minos 13.0
+libedit.0.dylib           minos 13.0
+libffi.8.dylib            minos 13.0
+libiconv.2.dylib          minos 13.0
+libicudata.78.dylib       minos 13.0
+libicuuc.78.dylib         minos 13.0
+libncurses.6.dylib        minos 13.0
+libxml2.16.dylib          minos 13.0
+libz.1.dylib              minos 13.0
+libzstd.1.dylib           minos 13.0
+bundle signature valid
+no /Library/GPUBundles/nvmtl/air-opt (samwu takes it from VedCloud's package: Apple LLVM 32023, macOS 14+; not available here)
+== metallibs of this macOS
+found 33 metallibs
+00000000: 4d54 4c42 0180 0200 0700 0081 0d00 0700  MTLB............
+/System/Library/Frameworks/CoreDisplay.framework/Versions/A/Resources/default.metallib       22208 bytes  index: ok fns 4 stages 4 airs 4 | AIR text 4 of 4 | plain translate ok 4, refused 0
+/System/Library/Frameworks/QuartzCore.framework/Versions/A/Resources/default.metallib      1041520 bytes  index: ok fns 128 stages 128 airs 128 | AIR text 128 of 128 | plain translate ok 125, refused 3
+        3 x native emitter: unsupported global initializer Struct([TypedValue { ty: Ptr(2), value: Global("@__air_sampler_
+y/PrivateFrameworks/SkyLight.framework/Versions/A/Resources/SkyLightShaders.air64.metallib  706480 bytes  index: ok fns 54 stages 54 airs 54 | AIR text 54 of 54 | plain translate ok 54, refused 0
+ry/Frameworks/CoreImage.framework/Versions/A/Resources/CIPortraitBlurStitchableV3.metallib   67088 bytes  index: ok fns 0 stages 7 airs 7 | AIR text 7 of 7 | plain translate ok 0, refused 7
+        7 x stage must be vertex|fragment|kernel
+/System/Library/Frameworks/CoreImage.framework/Versions/A/Resources/ci_stdlib_h.metallib    155379 bytes  index: ok fns 0 stages 191 airs 191 | AIR text 191 of 191 | plain translate ok 0, refused 191
+      191 x stage must be vertex|fragment|kernel
+stem/Library/Frameworks/CoreImage.framework/Versions/A/Resources/CIPortraitBlurV2.metallib  111376 bytes  index: ok fns 0 stages 36 airs 36 | AIR text 36 of 36 | plain translate ok 0, refused 36
+       36 x stage must be vertex|fragment|kernel
+stem/Library/Frameworks/CoreImage.framework/Versions/A/Resources/CIPortraitBlurV3.metallib   18567 bytes  index: ok fns 0 stages 7 airs 7 | AIR text 7 of 7 | plain translate ok 0, refused 7
+        7 x stage must be vertex|fragment|kernel
+/System/Library/Frameworks/CoreImage.framework/Versions/A/Resources/ci_stdlib.metallib      154019 bytes  index: ok fns 0 stages 191 airs 191 | AIR text 191 of 191 | plain translate ok 0, refused 191
+      191 x stage must be vertex|fragment|kernel
+/System/Library/Frameworks/CoreImage.framework/Versions/A/CoreImage.metallib                 36905 bytes  index: ok fns 0 stages 69 airs 69 | AIR text 69 of 69 | plain translate ok 0, refused 69
+       69 x stage must be vertex|fragment|kernel
+/System/Library/Frameworks/CoreImage.framework/CoreImage.metallib                            36905 bytes  index: ok fns 0 stages 69 airs 69 | AIR text 69 of 69 | plain translate ok 0, refused 69
+       69 x stage must be vertex|fragment|kernel
+/System/Library/Frameworks/Metal.framework/Versions/A/Resources/default.metallib             25772 bytes  index: ok fns 5 stages 5 airs 5 | AIR text 5 of 5 | plain translate ok 5, refused 0
+tem/Library/Frameworks/Metal.framework/Versions/A/Resources/MTLMeshShaderEmulator.metallib   25772 bytes  index: ok fns 5 stages 5 airs 5 | AIR text 5 of 5 | plain translate ok 5, refused 0
+/System/Library/Frameworks/Metal.framework/Versions/A/Resources/MTLECBE.metallib              7052 bytes  index: ok fns 2 stages 2 airs 2 | AIR text 2 of 2 | plain translate ok 2, refused 0
+amework/Versions/A/Frameworks/MPSFunctions.framework/Versions/A/Resources/default.metallib  230156 bytes  index: ok fns 0 stages 31 airs 31 | AIR text 31 of 31 | plain translate ok 0, refused 31
+       31 x stage must be vertex|fragment|kernel
+/System/Library/PrivateFrameworks/CoreUI.framework/Versions/A/Resources/default.metallib     25410 bytes  index: ok fns 0 stages 17 airs 17 | AIR text 17 of 17 | plain translate ok 0, refused 17
+       17 x stage must be vertex|fragment|kernel
+/Library/PrivateFrameworks/VideoProcessing.framework/Versions/A/Resources/default.metallib   64980 bytes  index: ok fns 8 stages 8 airs 8 | AIR text 8 of 8 | plain translate ok 8, refused 0
+/System/Library/Frameworks/SpriteKit.framework/Versions/A/Resources/default.metallib         85220 bytes  index: ok fns 19 stages 19 airs 19 | AIR text 19 of 19 | plain translate ok 19, refused 0
+TOTAL: 17 metallibs, 0 not indexed, 843 functions, 0 without AIR text, 222 translated by the plain path
+== /tmp/nvmtl.log (reader lines)
+33
+   1 NVMTL: library: in-memory bitcode reader ready
+perl5.30-2026-11-29-061039.ips
+perl5.30-2026-11-29-061059.ips

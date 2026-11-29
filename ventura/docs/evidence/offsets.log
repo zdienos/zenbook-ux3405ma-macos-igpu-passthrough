@@ -1,0 +1,126 @@
+/Users/macuser/kdk/24H32/System/Library/Extensions/IOAcceleratorFamily2.kext/Contents/MacOS/IOAcceleratorFamily2: 2959 functions
+/Users/macuser/kdk/22H722/System/Library/Extensions/IOAcceleratorFamily2.kext/Contents/MacOS/IOAcceleratorFamily2: 2887 functions
+===== 1. IOAcceleratorFamily2 functions, 15.8.1 (A) vs 13.7.7 (B)
+class                              identical same offsets different   only A   only B
+(C functions)                             55            8         0        1        1
+IOAccel2DContext2                         22            2         2        0        0
+IOAccelAllocationInfo                     18           13         1        0        0
+IOAccelBlockFence                         18            1         0        0        0
+IOAccelBlockFencePort2                    15            2         0        0        0
+IOAccelBufferMemoryDescriptorPool2        16            3         5        0        0
+IOAccelCLContext2                         20            2         0        0        0
+IOAccelChannel2                           25            3         0        0        0
+IOAccelChannelList                         5            2         0        0        0
+IOAccelClientSharedMachine                 2            5         1        0        0
+IOAccelCommandBufferPool2                 23            2         5        0        0
+IOAccelCommandBufferPoolList               5            2         0        0        0
+IOAccelCommandDescriptor                   1            0         0        0        0
+IOAccelCommandQueue                       45           30         4        1        0
+IOAccelCommandQueueList                    5            3         0        0        0
+IOAccelContext2                           61           27        13       16        0
+IOAccelContextEventFence                  16            0         0        0        0
+IOAccelContextList                         5            3         0        0        0
+IOAccelDevice2                            36            9         1        0        0
+IOAccelDeviceList                          5            3         0        0        0
+IOAccelDeviceShmem                        25            2         0        0        0
+IOAccelDisplayMachine                     32           23         1        0        0
+IOAccelDisplayPipe                       104           34        11       11        0
+IOAccelDisplayPipeGammaTable2             21            1         0        1        0
+IOAccelDisplayPipePostCSCGammaVID         25            1         0        1        0
+IOAccelDisplayPipePreCSCLinearizationVID        25            1         0        1        0
+IOAccelDisplayPipeTransaction2            45            8         2        0        0
+IOAccelDisplayPipeUserClient2             27           28         0        0        0
+IOAccelDrawable2                          17            9         0        2        0
+IOAccelEventFence                         13            1         0        0        0
+IOAccelEventMachine2                      28            9         5        0        0
+IOAccelEventMachineFast2                  27           18        13        0        0
+IOAccelExternalEvent                      22            0         0        0        0
+IOAccelExternalEventFence                 17            1         1        0        0
+IOAccelFIFOChannel2                       25            8         1        1        0
+IOAccelFenceMachine                       16           10         1       15        0
+IOAccelGLContext2                         36           14         6        0        0
+IOAccelGLDrawableUserClient               44           13         0        0        0
+IOAccelGLDrawableUserClientList            5            3         0        0        0
+IOAccelGPURestartReport2                  16            0         0        0        0
+IOAccelKernelMappedMemory                 19            2         1        0        0
+IOAccelLegacyDisplayMachine               43           11         1        0        0
+IOAccelLegacyDisplayPipe                  52           11         2        0        0
+IOAccelLegacySurface                      22           16        10        0        0
+IOAccelMTLEvent2                          12            4         2        3        5
+IOAccelMemory                             33           13         4        0        0
+IOAccelMemoryAllocator2                   26            6         5        0        0
+IOAccelMemoryInfoUserClient               21            8         0        0        0
+IOAccelMemoryMap                          30           12         1        1        0
+IOAccelMemoryMapList                       7            4         0        0        0
+IOAccelNamespace                          18            6         0        0        0
+IOAccelOrphanedMemoryPool                  1            9         1        4        0
+IOAccelOrphanedVidMemoryPool               0            2         0        0        0
+IOAccelRangeAllocator                     23            5         6        0        0
+IOAccelRemoteMemory                       32            5         1        0        0
+IOAccelResidentMemorySet                  16            3         2        1        0
+IOAccelResource2                          59           51        12        2        0
+IOAccelResourceList                        9            6         1        0        0
+IOAccelSegmentResourceList                23            1         2        0        0
+IOAccelShared2                            39           17         2        1        1
+IOAccelSharedEventFence                   18            1         0        0        0
+IOAccelSharedList                          5            2         0        0        0
+IOAccelSharedNamespace2                   19            4         0        0        0
+IOAccelSharedUserClient2                  34           22         5        1        1
+IOAccelSharedUserClientList                5            3         0        0        0
+IOAccelStatistics2                        31           11         3        0        0
+IOAccelSubmitter2                         26            0         0        0        0
+IOAccelSurface                            43           33        14        3        0
+IOAccelSurfaceList                         5            3         1        0        0
+IOAccelSurfaceMTL                         49           17         4        0        0
+IOAccelSurfaceMTLList                      5            3         1        0        0
+IOAccelSysMemory                          31           10         4        0        0
+IOAccelSysMemoryList                      10            4         2        0        0
+IOAccelTask                               23           14         2        0        0
+IOAccelTaskList                            5            2         0        0        0
+IOAccelTraceStream2                       24            0         0        0        0
+IOAccelTraceStreamConnection              18            2         1        2        0
+IOAccelVidMemory                          33            4         1        0        0
+IOAccelVidMemoryList                      13            1         2        0        0
+IOAccelVideoContext2                      21            2         1        0        0
+IOGraphicsAccelerator2                   119           54        15       12        0
+IOSurfaceMTLSharedEventFence              18            1         0        0        0
+TOTAL                                   2008          689       182       80        8
+
+===== 2. raw offsets used by XeGfxAccel
+IOAccelResource2             +0xc    methods touching it: A  48  B  48  both  48 (identical code  12, same count  35)  lost-in-B 0 gained-in-B 0  -> LIKELY
+IOAccelResource2             +0x14   methods touching it: A  36  B  36  both  36 (identical code   6, same count  30)  lost-in-B 0 gained-in-B 0  -> CONFIRMED
+IOAccelResource2             +0x30   methods touching it: A  37  B  36  both  36 (identical code   8, same count  28)  lost-in-B 1 gained-in-B 0  -> LIKELY
+      lost   __ZN16IOAccelResource211zero_vidmemEv
+IOAccelResource2             +0x88   methods touching it: A  32  B  32  both  32 (identical code   5, same count  27)  lost-in-B 0 gained-in-B 0  -> CONFIRMED
+IOAccelResource2             +0xb0   methods touching it: A   7  B   7  both   7 (identical code   1, same count   6)  lost-in-B 0 gained-in-B 0  -> CONFIRMED
+IOAccelResource2             +0xb2   methods touching it: A   6  B   6  both   6 (identical code   1, same count   5)  lost-in-B 0 gained-in-B 0  -> CONFIRMED
+IOAccelResource2             +0xb8   methods touching it: A   4  B   4  both   4 (identical code   0, same count   4)  lost-in-B 0 gained-in-B 0  -> CONFIRMED
+IOAccelResource2             +0xc0   methods touching it: A   5  B   5  both   5 (identical code   0, same count   5)  lost-in-B 0 gained-in-B 0  -> CONFIRMED
+IOAccelResource2             +0xe0   methods touching it: A  29  B  29  both  29 (identical code   4, same count  25)  lost-in-B 0 gained-in-B 0  -> CONFIRMED
+IOAccelMemory                +0x40   methods touching it: A  17  B  17  both  17 (identical code   5, same count  12)  lost-in-B 0 gained-in-B 0  -> CONFIRMED
+IOAccelMemory                +0xc8   methods touching it: A   7  B   7  both   7 (identical code   2, same count   5)  lost-in-B 0 gained-in-B 0  -> CONFIRMED
+IOAccelMemoryMap             +0x80   methods touching it: A   1  B   1  both   1 (identical code   0, same count   1)  lost-in-B 0 gained-in-B 0  -> CONFIRMED
+IOAccelDisplayPipe           +0x98   methods touching it: A  14  B  14  both  14 (identical code  11, same count   3)  lost-in-B 0 gained-in-B 0  -> CONFIRMED
+IOAccelDisplayPipe           +0x282  methods touching it: A   4  B   4  both   4 (identical code   2, same count   2)  lost-in-B 0 gained-in-B 0  -> CONFIRMED
+IOAccelDisplayPipe           +0x298  methods touching it: A  13  B  13  both  13 (identical code   6, same count   7)  lost-in-B 0 gained-in-B 0  -> CONFIRMED
+IOAccelDisplayMachine        +0x88   methods touching it: A  32  B  32  both  32 (identical code   8, same count  23)  lost-in-B 0 gained-in-B 0  -> LIKELY
+IOAccelDisplayMachine        +0x108  methods touching it: A  30  B  30  both  30 (identical code   3, same count  27)  lost-in-B 0 gained-in-B 0  -> CONFIRMED
+IOAccelDisplayMachine        +0x10c  methods touching it: A   4  B   4  both   4 (identical code   0, same count   4)  lost-in-B 0 gained-in-B 0  -> CONFIRMED
+IOGraphicsAccelerator2       +0x88   methods touching it: A  29  B  29  both  29 (identical code  18, same count  11)  lost-in-B 0 gained-in-B 0  -> CONFIRMED
+IOGraphicsAccelerator2       +0x90   methods touching it: A  21  B  21  both  21 (identical code  12, same count   9)  lost-in-B 0 gained-in-B 0  -> CONFIRMED
+IOGraphicsAccelerator2       +0xc78  methods touching it: A  29  B  29  both  29 (identical code  15, same count  13)  lost-in-B 0 gained-in-B 0  -> LIKELY
+IOGraphicsAccelerator2       +0xcb0  methods touching it: A   1  B   1  both   1 (identical code   0, same count   1)  lost-in-B 0 gained-in-B 0  -> CONFIRMED
+
+===== 3. every raw offset expression in our accelerator sources (stock tree, then samwu's patched copy)
+--- WTLIntelGfx/kexts/XeGfxAccel/accel/nvrm-accel.cpp: 74 line(s) with a raw offset
+   1 a+0x88    1 b+0x88    2 b+0x90    2 e+0x10    4 e+0x20    2 e+0x98    3 m+0x108    1 m+0x10c    1 m+0x40    1 m+0xc8    1 p+0x00    1 p+0x08    1 p+0x0c    1 p+0x18    1 p+0x28    1 p+0x282    1 p+0x298    1 p+0x2c    1 p+0x30    1 p+0x34    1 p+0x38    1 p+0x44    1 p+0x46    1 p+0x47    1 p+0x48    1 p+0x50    1 p+0x58    1 p+0x64    1 p+0x80    4 r+0x30    1 r+0x800000    1 r+0x88    6 r+0xb0    6 r+0xb2    6 r+0xb8    2 r+0xc    1 r+0xc0    1 r+0xe0    2 s+0x30    1 s+0x40    1 s+0x98    1 s+0xc78    5 s+0xc8    1 s+0xcb0 
+--- XeGfxAccel-xeflip/kexts/XeGfxAccel/accel/nvrm-accel.cpp: 74 line(s) with a raw offset
+   1 a+0x88    1 b+0x88    2 b+0x90    2 e+0x10    4 e+0x20    2 e+0x98    3 m+0x108    1 m+0x10c    1 m+0x40    1 m+0xc8    1 p+0x00    1 p+0x08    1 p+0x0c    1 p+0x18    1 p+0x28    1 p+0x282    1 p+0x298    1 p+0x2c    1 p+0x30    1 p+0x34    1 p+0x38    1 p+0x44    1 p+0x46    1 p+0x47    1 p+0x48    1 p+0x50    1 p+0x58    1 p+0x64    1 p+0x80    4 r+0x30    1 r+0x800000    1 r+0x88    6 r+0xb0    6 r+0xb2    6 r+0xb8    2 r+0xc    1 r+0xc0    1 r+0xe0    2 s+0x30    1 s+0x40    1 s+0x98    1 s+0xc78    5 s+0xc8    1 s+0xcb0 
+--- XeGfxAccel-xeflip/kexts/XeGfxAccel/accel/xeflip_glue.inc: 0 line(s) with a raw offset
+
+--- XeGfxAccel-xeflip/kexts/XeGfxAccel/accel/xeflip_core.h: 0 line(s) with a raw offset
+
+--- XeGfxAccel-xeflip/kexts/XeGfxAGDC/nvrm-agdc.cpp: 0 line(s) with a raw offset
+
+--- XeGfxIntelFB-bootvram/kexts/XeGfxIntelFB/intelfb.cpp: 0 line(s) with a raw offset
+

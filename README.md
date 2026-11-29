@@ -73,6 +73,12 @@ Does not work, or not yet:
 `docs/NOTES.id.md` is the full working log (in Indonesian): every finding, the dead ends, the measurements, and the
 rebuild steps in order.
 
+## macOS 13 Ventura (experiment, 2026-11-29)
+
+The same stack was ported to macOS 13.7.8 and runs WindowServer on the Intel GPU there too. It needed small patches
+to Mesa, the Metal plugin, the accelerator kext and the AIR translator, plus a helper kext that also works around a
+latent `vmap()` bug in XeGfx. Details, patches and tools are in [`ventura/`](ventura/README.md).
+
 ## Upstream reports
 
 - [watchthelight-labs/WTLIntelGfx#24](https://github.com/watchthelight-labs/WTLIntelGfx/issues/24): the report.
@@ -89,6 +95,7 @@ rebuild steps in order.
 | `src/xeintelfb-lab/` | The complete XeGfxIntelFB source as built here (samwu07's 0.9.7 + upstream's 0.10 cursor + the changes above) and its build script |
 | `opencore/` | The lab `config.plist` with serial numbers blanked, `SSDT-PNLF` |
 | `docs/` | Working notes |
+| `ventura/` | The macOS 13 port: patches, helper kext, adapted build pipeline, session scripts, measurements |
 
 Serial numbers, the MAC address, the SMC key and user names were replaced by placeholders (`YOUR_OSK_HERE`,
 `/home/USER`, `macuser`). The scripts expect the lab under `~/VMs/macos/lab`.

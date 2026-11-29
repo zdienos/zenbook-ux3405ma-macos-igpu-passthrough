@@ -1,0 +1,19 @@
+kmutil create (six kexts) exit code: 0
+collection file: 7274496 bytes /Users/macuser/src/ventura-tests/auxtest/test-aux.kc
+   org.watchthelight.XeGfxAccel  0.9.6
+   org.watchthelight.XeGfxIntelFB  0.10.8
+   org.local.XgCompat13  1.0.0
+   org.watchthelight.XeGfxAGDC  0.1.1
+   org.local.XgFbMove  1.2.1
+   org.watchthelight.XeGfx  0.0.48
+control (prebuilt XeGfx.kext alone, no XgCompat13): exit code 31
+Error Domain=KMErrorDomain Code=31 "Error occurred while building a collection: 
+    1: One or more binaries has an error which prevented linking.  See other errors.
+    2: Could not use 'org.watchthelight.XeGfx' because: Failed to bind '_PE_parse_boot_arg_str' in 'org.watchthelight.XeGfx' (at offset 0x86dc1 in __TEXT, __text) as could not find a kext which exports this symbol
+    1: Failed to bind '_PE_parse_boot_arg_str' in 'org.watchthelight.XeGfx' (at offset 0x86dc1 in __TEXT, __text) as could not find a kext which exports this symbol
+" UserInfo={NSLocalizedDescription=Error occurred while building a collection: 
+    1: One or more binaries has an error which prevented linking.  See other errors.
+installed state unchanged:
+HighPointIOP.kext HighPointRR.kext 
+   com.highpoint-tech.kext.HighPointIOP  4.4.5
+   com.highpoint-tech.kext.HighPointRR  4.22.1

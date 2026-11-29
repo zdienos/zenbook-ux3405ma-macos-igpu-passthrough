@@ -1,0 +1,58 @@
+== 1. what 'PL: n, VF: m' in the panic line means (trap.c, panic_trap)
+3:851:	    "Fault CR2: 0x%016llx, Error code: 0x%016llx, Fault CPU: 0x%x%s%s%s%s, PL: %d, VF: %d\n",
+== 2. vm_fault refuses to run with preemption disabled (vm_fault.c)
+-- xnu-8796.141.3
+4174-		((uint64_t)trace_vaddr >> 32),
+4175-		trace_vaddr,
+4176-		(map == kernel_map));
+4177-
+4178:	if (get_preemption_level() != 0) {
+4179-		KDBG_RELEASE(
+4180-			(MACHDBG_CODE(DBG_MACH_VM, 2)) | DBG_FUNC_END,
+4181-			((uint64_t)trace_vaddr >> 32),
+4182-			trace_vaddr,
+4183-			KERN_FAILURE);
+4184-
+-- xnu-11417.140.69
+4418-		((uint64_t)trace_vaddr >> 32),
+4419-		trace_vaddr,
+4420-		(map == kernel_map));
+4421-
+4422:	if (get_preemption_level() != 0) {
+4423-		KDBG_RELEASE(
+4424-			(VMDBG_CODE(DBG_VM_FAULT_INTERNAL)) | DBG_FUNC_END,
+4425-			((uint64_t)trace_vaddr >> 32),
+4426-			trace_vaddr,
+4427-			KERN_FAILURE);
+4428-
+== 3. IOKit pre-faults ONE page per physical segment of a kernel mapping (IOMemoryDescriptor.cpp populateDevicePager); identical in both
+populateDevicePager: identical in xnu-8796.141.3 and xnu-11417.140.69
+60:		chunk = (reserved->dp.pagerContig ? round_page(segLen) : page_size);
+74:		// This call to vm_fault causes an early pmap level resolution
+78:			err = vm_fault(addressMap,
+79:			    (vm_map_offset_t)trunc_page_64(address),
+91:		address += segLen;
+== 4. a descriptor with ONE range gets a contiguous device pager; with several ranges it does not
+xnu-8796.141.3/IOMemoryDescriptor.cpp:749:		reserved->dp.pagerContig = (1 == _rangesCount);
+xnu-11417.140.69/IOMemoryDescriptor.cpp:749:		reserved->dp.pagerContig = (1 == _rangesCount);
+== 5. getPhysicalSegment merges adjacent ranges into one segment (so adjacent pages are ONE segment for step 3)
+38:		// lets find the last contiguous range
+50:			length += newLen;
+86:				    && ((address + length) == mapper->mapToPhysicalAddress(origAddr + length))) {
+87:					length += page_size;
+117:	if ((address + length) > 0x100000000ULL) {
+== 6. phys_contiguous objects: how much one fault maps (vm_fault.c)
+1140:		if (!object->pager_created && object->phys_contiguous) {
+1538:		if (!look_for_page && object == first_object && !object->phys_contiguous) {
+1604:			if (!object->internal && !object->phys_contiguous && object->paging_in_progress > vm_object_pagein_throttle) {
+1932:			if (m == VM_PAGE_NULL && object->phys_contiguous) {
+1940:				 * still "phys_contiguous".
+1942:				 * "phys_contiguous", we need to retry the
+4443:		    cur_object->phys_contiguous) { /* superpage */
+6164:			    object->phys_contiguous &&
+6357:	    VME_OBJECT(entry)->phys_contiguous) {
+6431:	 * If it's marked phys_contiguous, then vm_fault_wire() didn't actually
+6436:	if (object != VM_OBJECT_NULL && object->phys_contiguous) {
+== 7. kernel printf length modifiers (printf.c __doprnt): 13 vs 15
+-- xnu-8796.141.3: 0 x case 'j', 0 x case 'z', 0 x case 't'
+-- xnu-11417.140.69: 0 x case 'j', 0 x case 'z', 0 x case 't'

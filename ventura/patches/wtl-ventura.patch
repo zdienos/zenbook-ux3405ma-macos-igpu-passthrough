@@ -1,0 +1,116 @@
+VENTURA: WTLIntelGfx v0.0.48 changes to build the Metal plugin for macOS 13 with the macOS 13 SDK:
+build_plugin.sh takes the deployment target from XEGFX_MINOS (default 15.0 as before); nvmtl_sdk_compat.h
+declares the macOS 14/15 Metal names the 13 SDK lacks (declarations only); two mesh-descriptor properties
+that exist only from macOS 14 are read only when present. Apply with git apply in the WTLIntelGfx checkout.
+diff --git a/build/build_plugin.sh b/build/build_plugin.sh
+index a5e36c0..c211434 100755
+--- a/build/build_plugin.sh
++++ b/build/build_plugin.sh
+@@ -12,7 +12,7 @@ mkdir -p "$O"
+ RDEF=""; [ -n "${RELEASE:-}" ] && RDEF="-DNVMTL_RELEASE=1"
+ cd "$R/plugin"
+ xcrun clang -arch x86_64 -bundle -fobjc-arc -O1 $RDEF -Wno-protocol -Wno-incomplete-implementation \
+-  -mmacosx-version-min=15.0 -I"$DEPS/Vulkan-Headers/include" -o "$O/NVMTLDriver" NVMTLDevice.m \
++  -mmacosx-version-min=${XEGFX_MINOS:-15.0} -I"$DEPS/Vulkan-Headers/include" -o "$O/NVMTLDriver" NVMTLDevice.m \
+   -framework Foundation -framework Metal -framework IOSurface -framework IOKit -framework CoreFoundation 2>"$O/NVMTLDriver.err" \
+   || { echo "compile failed"; grep -A2 ': error:' "$O/NVMTLDriver.err" | head -30; exit 5; }
+ codesign -f -s - "$O/NVMTLDriver" 2>/dev/null
+diff --git a/plugin/NVMTLDevice.m b/plugin/NVMTLDevice.m
+index 96fbb6f..df2c489 100644
+--- a/plugin/NVMTLDevice.m
++++ b/plugin/NVMTLDevice.m
+@@ -7,6 +7,7 @@
+ #import <Foundation/Foundation.h>
+ #import <IOKit/IOKitLib.h>   // the decode service finds the GPU in the I/O registry (#175)
+ #import <Metal/Metal.h>
++#import "nvmtl_sdk_compat.h"   // VENTURA: macOS 14/15 Metal names for older SDKs
+ #import <objc/runtime.h>
+ #import <objc/message.h>
+ #import <mach/mach.h>
+diff --git a/plugin/NVMTLLibraryLoad.m b/plugin/NVMTLLibraryLoad.m
+index 1759f5a..90ce684 100644
+--- a/plugin/NVMTLLibraryLoad.m
++++ b/plugin/NVMTLLibraryLoad.m
+@@ -2897,8 +2897,9 @@ - (NVMTLRenderPipelineState *)nvmtlMeshVariant:(NVMTLFunction *)mf object:(NVMTL
+     }
+     d.depthAttachmentPixelFormat = md.depthAttachmentPixelFormat; d.stencilAttachmentPixelFormat = md.stencilAttachmentPixelFormat;
+     d.rasterSampleCount = md.rasterSampleCount ?: 1; d.alphaToCoverageEnabled = md.alphaToCoverageEnabled;
+-    d.fragmentLinkedFunctions = md.fragmentLinkedFunctions;
+-    d.supportIndirectCommandBuffers = md.supportIndirectCommandBuffers;
++    // VENTURA: both properties exist on MTLMeshRenderPipelineDescriptor only from macOS 14
++    if ([md respondsToSelector:@selector(fragmentLinkedFunctions)]) d.fragmentLinkedFunctions = md.fragmentLinkedFunctions;
++    if ([md respondsToSelector:@selector(supportIndirectCommandBuffers)]) d.supportIndirectCommandBuffers = md.supportIndirectCommandBuffers;
+     NVMTLRenderPipelineState *ps = (NVMTLRenderPipelineState *)[self newRenderPipelineStateWithDescriptor:d error:&pe];
+     if (!ps) { *why = [NSString stringWithFormat:@"\"%@\" + \"%@\": no render pipeline (%@)", mf->_fname, [ffn name], pe.localizedDescription ?: @"?"]; return nil; }
+     *kout = kp;
+diff --git a/plugin/nvmtl_sdk_compat.h b/plugin/nvmtl_sdk_compat.h
+new file mode 100644
+index 0000000..0b6759f
+--- /dev/null
++++ b/plugin/nvmtl_sdk_compat.h
+@@ -0,0 +1,65 @@
++// nvmtl_sdk_compat.h -- VENTURA: lets the plugin compile against a macOS 13 SDK (CLT 14.3, MacOSX13.3.sdk).
++// The plugin implements Metal API that Apple added in macOS 14 and 15; an older SDK's <Metal/Metal.h> does not declare
++// those names. Everything here is a DECLARATION only (enum values, protocols, forward-declared descriptor classes):
++// no class symbol of a newer Metal is referenced, so the binary still links and loads on macOS 13, where callers
++// simply never use the newer entry points. With a macOS 14/15 SDK the matching block compiles to nothing.
++// Values are the ones in Apple's Metal headers (macOS 14.0 / 15.0 SDK).
++#import <Metal/Metal.h>
++#import <AvailabilityMacros.h>
++
++#if MAC_OS_X_VERSION_MAX_ALLOWED < 140000   // ---- added in the macOS 14 SDK ----
++// MTLBindingAccess replaced MTLArgumentAccess (same values 0/1/2)
++typedef MTLArgumentAccess MTLBindingAccess;
++#define MTLBindingAccessReadOnly  MTLArgumentAccessReadOnly
++#define MTLBindingAccessReadWrite MTLArgumentAccessReadWrite
++#define MTLBindingAccessWriteOnly MTLArgumentAccessWriteOnly
++static const NSUInteger MTLAttributeStrideStatic = NSUIntegerMax;
++static const NSUInteger MTLBufferLayoutStrideDynamic = NSUIntegerMax;
++#define MTLDataTypeBFloat  ((MTLDataType)121)
++#define MTLDataTypeBFloat2 ((MTLDataType)122)
++#define MTLDataTypeBFloat3 ((MTLDataType)123)
++#define MTLDataTypeBFloat4 ((MTLDataType)124)
++#define MTLAccelerationStructureInstanceDescriptorTypeIndirect       ((MTLAccelerationStructureInstanceDescriptorType)3)
++#define MTLAccelerationStructureInstanceDescriptorTypeIndirectMotion ((MTLAccelerationStructureInstanceDescriptorType)4)
++@class MTLArchitecture;                    // the plugin looks the class up at run time (objc_getClass) and answers nil without it
++@interface MTLMeshRenderPipelineDescriptor (NVMTLSDK14)
++@property (readwrite, copy, nonatomic) MTLLinkedFunctions *fragmentLinkedFunctions;
++@property (readwrite, nonatomic) BOOL supportIndirectCommandBuffers;
++@end
++#endif
++
++#if MAC_OS_X_VERSION_MAX_ALLOWED < 150000   // ---- added in the macOS 15 SDK ----
++typedef NS_ENUM(NSInteger, MTLShaderValidation) {
++    MTLShaderValidationDefault = 0,
++    MTLShaderValidationEnabled = 1,
++    MTLShaderValidationDisabled = 2,
++};
++@protocol MTLAllocation <NSObject>
++@property (readonly) NSUInteger allocatedSize;
++@end
++@protocol MTLResidencySet <NSObject>
++@property (readonly) id<MTLDevice> device;
++@property (readonly) NSString *label;
++@property (readonly) uint64_t allocatedSize;
++- (void)requestResidency;
++- (void)endResidency;
++- (void)addAllocation:(id<MTLAllocation>)allocation;
++- (void)addAllocations:(const id<MTLAllocation> __unsafe_unretained [])allocations count:(NSUInteger)count;
++- (void)removeAllocation:(id<MTLAllocation>)allocation;
++- (void)removeAllocations:(const id<MTLAllocation> __unsafe_unretained [])allocations count:(NSUInteger)count;
++- (void)removeAllAllocations;
++- (BOOL)containsAllocation:(id<MTLAllocation>)anAllocation;
++@property (readonly, copy) NSArray<id<MTLAllocation>> *allAllocations;
++@property (readonly) NSUInteger allocationCount;
++- (void)commit;
++@end
++// descriptor classes of Metal 15: only ever received from callers, never instantiated by the plugin
++@interface MTLResidencySetDescriptor : NSObject <NSCopying>
++@property (copy, nonatomic) NSString *label;
++@property (nonatomic) NSUInteger initialCapacity;
++@end
++@interface MTLCommandQueueDescriptor : NSObject <NSCopying>
++@property (readwrite, nonatomic) NSUInteger maxCommandBufferCount;
++@property (readwrite, retain) id logState;
++@end
++#endif

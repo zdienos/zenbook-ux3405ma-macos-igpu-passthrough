@@ -1,0 +1,290 @@
+guest/ vs lab (diff -u), 2026-11-29 18:58:07 (fase 9)
+===== guest-test.sh
+--- /home/USER/VMs/macos/lab/guest-test.sh	2026-11-27 23:06:08.299052810 +0800
++++ guest/guest-test.sh	2026-11-29 17:47:36.817361199 +0800
+@@ -1,5 +1,5 @@
+ #!/bin/bash
+-# Dijalankan DI DALAM macOS lewat SSH oleh igpu-lab.sh (stdin -> bash -s).
++# VENTURA: salinan lab/guest-test.sh + satu langkah (XgCompat13). Dijalankan DI DALAM macOS lewat SSH oleh igpu-ventura.sh (stdin -> bash -s).
+ # Memuat XeGfx lalu menjalankan stage 1..MAX_STAGE satu per satu.
+ # Kalau guest panic di tengah jalan, keluaran driver tetap ada di serial.log (host).
+ MAX_STAGE=7          # 1 shim, 2 probe GPU, 3 newbus/DMA, 4 init drm+i915, 5-6 lanjutan, 7 serahkan GPU ke XeGfxAccel
+@@ -24,6 +24,19 @@
+ sudo kmutil load -b org.local.XgFbMove; echo "kmutil rc=$?"
+ ioreg -l -w0 -r -c IOPCIDevice | grep -o '"xgfbmove-result" = "[^"]*"' | head -1
+ sudo dmesg | grep -i xgfbmove | tail -2 | cut -c1-300
++# VENTURA: XeGfx.kext 0.0.48 (biner macOS 15) butuh _PE_parse_boot_arg_str dari XgCompat13.kext; dimuat dulu secara eksplisit
++echo "== memuat XgCompat13 (Ventura) =="
++# hanya XgCompat13 >= 1.2.0 (1.0.0 panic di stage 4, 1.1.0 tidak menyentuh halaman) dan XeGfx yang diarahkan ke pembungkusnya
++cv=$(kmutil inspect -a x86_64 -A /Library/KernelCollections/AuxiliaryKernelExtensions.kc 2>/dev/null | awk -F'\t' '$1 == "org.local.XgCompat13" {print $2}')
++case "$cv" in 1.0.*|1.1.*|"") echo "XgCompat13 '$cv' di koleksi: bukan 1.2.0+. XeGfx TIDAK dimuat, berhenti."; exit 1 ;; esac
++nm -u /Library/Extensions/XeGfx.kext/Contents/MacOS/XeGfx 2>/dev/null | grep -q XgCompat13MemDescr || { echo "XeGfx.kext belum diarahkan ke pembungkus XgCompat13. Berhenti."; exit 1; }
++sudo kmutil load -b org.local.XgCompat13; echo "kmutil rc=$?"
++st=$(sysctl -n debug.xgcompat13_selftest 2>&1 | sed 's/ *$//'); echo "selftest: $st"
++case "$st" in "v1.2.0 PASS "*"wrapper(prefault="*"): 1 1 1 1 1 1 1 1 1 | data 9/9 | under lock: 9 pages written with preemption disabled") ;;
++  *) echo "uji-diri XgCompat13 TIDAK lolos. XeGfx TIDAK dimuat, berhenti."; exit 1 ;; esac
++# resolusi HiDPI (1440x900 di panel 2880x1800) baru bisa dipilih kalau WindowServer mengizinkan mode berskala; dibaca saat
++# WindowServer start, jadi dipasang sebelum guest-desktop-on.sh me-restart-nya. Sekali saja; sama dengan guest lab.
++[ "$(defaults read /Library/Preferences/com.apple.windowserver DisplayResolutionEnabled 2>/dev/null)" = 1 ] || sudo defaults write /Library/Preferences/com.apple.windowserver DisplayResolutionEnabled -bool true
+ echo "== memuat XeGfx =="
+ sudo kmutil load -b org.watchthelight.XeGfx; echo "kmutil rc=$?"
+ kmutil showloaded 2>/dev/null | grep -i watchthelight || { echo "XeGfx TIDAK termuat, berhenti."; exit 1; }
+@@ -50,17 +63,61 @@
+ echo "-- kext:"; kmutil showloaded 2>/dev/null | grep -i watchthelight | awk '{print $6,$7}'
+ echo "-- NMXAccel:"; ioreg -r -c NMXAccel -d 1 | grep -E 'NMXAccel|IOClass|"model"|VRAM' | head -8
+ if [ "$(sysctl -n debug.xegfx_stage)" = 7 ] && ioreg -r -c NMXAccel -d 1 | grep NMXAccel >/dev/null && [ -x "$B" ]; then
+-  rm -f /tmp/nvmtl.log
++  sudo rm -f /tmp/nvmtl.log; sudo touch /tmp/nvmtl.log; sudo chmod 666 /tmp/nvmtl.log   # bisa ditulis semua proses (lihat guest-desktop-on.sh)
+   echo "-- mtlprobe:"; sync
+   rm -f /tmp/mtlprobe.out /tmp/mtlprobe.rc
+   ( NM_TEST_PLUGIN="$PL" "$B" > /tmp/mtlprobe.out 2>&1; echo $? > /tmp/mtlprobe.rc ) &
+   t=0; while [ ! -f /tmp/mtlprobe.rc ] && [ $t -lt 120 ]; do sleep 1; t=$((t+1)); done
+   [ -f /tmp/mtlprobe.rc ] || { echo "mtlprobe macet >120s, dihentikan"; pkill -9 -x mtlprobe; }
+   txt < /tmp/mtlprobe.out | tail -60
+-  echo "mtlprobe exit $(cat /tmp/mtlprobe.rc 2>/dev/null || echo macet) (0 = compute + draw Metal terverifikasi di GPU Intel)"
++  mrc=$(cat /tmp/mtlprobe.rc 2>/dev/null || echo macet)
++  # VENTURA: gerbang sebelum desktop dipindah ke GPU. Host (igpu-ventura.sh) hanya menjalankan guest-desktop-on.sh
++  # kalau BARIS TERAKHIR skrip ini persis "GERBANG-DESKTOP: LOLOS" (fase 8; dulu host mencari "mtlprobe exit 0" di mana
++  # saja, dan baris "gpupass: mtlprobe exit 0, ..." ikut cocok walau gerbangnya gagal).
++  gp=dilewati
++  if [ "$mrc" = 0 ]; then
++    echo "-- gpupass (pipeline CoreDisplay dari metallib sistem):"; sync
++    # VENTURA: probe GPU-pass milik plugin (NVMTLDevice.m nvmtlProbeGPUPass, dinyalakan berkas penanda): menerjemahkan
++    # default.metallib CoreDisplay milik macOS INI dan membangun tiga pipeline yang dipakai WindowServer (GPUPass,
++    # ColorFill, TextureCopy) di GPU, di dalam mtlprobe (proses biasa). Di Sequoia, pipeline nil di sini = WindowServer
++    # crash-loop (2 Nov). Cache terjemahan kosong supaya benar-benar diterjemahkan ulang.
++    gpupass() {
++      local c; c=$(mktemp -d /tmp/nvmtl-probe.XXXXXX); mkdir -p "$c/aircache"
++      sudo touch /Library/GPUBundles/nvmtl-gpupass-probe
++      ( NVMTL_LOG_PATH="$c/nvmtl.log" NVMTL_AIRCACHE="$c/aircache" NM_TEST_PLUGIN="$PL" "$B" > "$c/mtlprobe.out" 2>&1; echo $? > "$c/rc" ) &
++      local t=0; while [ ! -f "$c/rc" ] && [ $t -lt 120 ]; do sleep 1; t=$((t+1)); done
++      [ -f "$c/rc" ] || { pkill -9 -x mtlprobe; echo macet > "$c/rc"; }
++      sudo rm -f /Library/GPUBundles/nvmtl-gpupass-probe
++      grep -E "bitcode reader|air-opt|gpupass probe|translation produced nothing" "$c/nvmtl.log" 2>/dev/null | sed -E 's/^pid [0-9]+ NVMTL: +//' | cut -c1-200 | head -16
++      echo "gpupass: mtlprobe exit $(cat "$c/rc"), $(ls "$c/aircache" 2>/dev/null | wc -l | tr -d ' ') shader diterjemahkan, $(grep -c 'gpupass probe: .*PIPELINE BUILT' "$c/nvmtl.log" 2>/dev/null) dari 3 pipeline terbangun"
++      local gp1=1
++      [ "$(cat "$c/rc")" = 0 ] && [ "$(grep -c 'gpupass probe: .*PIPELINE BUILT' "$c/nvmtl.log" 2>/dev/null)" -ge 3 ] \
++        && ! grep -E 'gpupass probe: .*(FAILED|NO |no |cannot)|translation produced nothing' "$c/nvmtl.log" > /dev/null 2>&1 && gp1=0
++      # VENTURA (sesi 5): gerbang di atas lolos padahal WindowServer tidak bisa menggambar: draw bertekstur pertamanya
++      # meminta fungsi TERSPESIALISASI dari shader uber QuartzCore (newFunctionWithName:constantValues:) dan itu gagal
++      # diterjemahkan. caprobe melakukan hal yang sama di proses biasa, lewat plugin yang sama, di GPU.
++      local CAP=$HOME/src/XeGfx-build/mtlprobe/caprobe cr=tidak-ada
++      if [ -x "$CAP" ]; then
++        ( NVMTL_ENABLE=1 CAPROBE_ONLY="fixed_frag_" NVMTL_LOG_PATH="$c/nvmtl-caprobe.log" NVMTL_AIRCACHE="$c/aircache" NM_TEST_PLUGIN="$PL" "$CAP" > "$c/caprobe.out" 2>&1; echo $? > "$c/crc" ) &
++        t=0; while [ ! -f "$c/crc" ] && [ $t -lt 100 ]; do sleep 1; t=$((t+1)); done
++        [ -f "$c/crc" ] || { pkill -9 -x caprobe; echo macet > "$c/crc"; }
++        cr=$(cat "$c/crc"); grep -E 'FAIL|nil|caprobe: [0-9]+ created|no NMXAccel|gave no device' "$c/caprobe.out" | cut -c1-260 | head -14
++        grep -E 'unsupported|native emitter|FAILED|allow-listed|NVK did not' "$c/nvmtl-caprobe.log" 2>/dev/null | sed -E 's/^pid [0-9]+ NVMTL: +//' | cut -c1-220 | sort | uniq -c | sort -rn | head -6
++      fi
++      # fase 8: caprobe belum pernah lolos di GPU sungguhan, jadi hasilnya INFORMASI saja dan tidak ikut menentukan gerbang
++      # (gerbang = mtlprobe + tiga pipeline CoreDisplay, dua-duanya terbukti di GPU).
++      echo "caprobe INFORMASI (bukan gerbang; fungsi QuartzCore terspesialisasi, hanya fixed_frag_*): exit $cr -- $(grep -E 'caprobe: [0-9]+ created' "$c/caprobe.out" 2>/dev/null | sed 's/caprobe: //')"
++      [ $gp1 = 0 ]
++    }
++    if gpupass; then gp=ok; else gp=GAGAL; fi
++  fi
++  if [ "$mrc" = 0 ] && [ "$gp" != ok ]; then echo "mtlprobe lolos TETAPI gpupass $gp: desktop TIDAK akan dipindah ke GPU (mtlprobe sendiri keluar 0)"
++  else echo "mtlprobe exit $mrc (0 = compute + draw Metal terverifikasi di GPU Intel); gpupass $gp"; fi
++  if [ "$mrc" = 0 ] && [ "$gp" = ok ]; then GERBANG="LOLOS"; else GERBANG="GAGAL (mtlprobe exit $mrc, gpupass $gp)"; fi
+   echo "-- /tmp/nvmtl.log:"; tail -40 /tmp/nvmtl.log 2>/dev/null | txt
+ else
+   echo "Metal dilewati: stage=$(sysctl -n debug.xegfx_stage), mtlprobe $([ -x "$B" ] && echo ada || echo TIDAK ADA)"
++  GERBANG="GAGAL (Metal dilewati)"
+ fi
+ 
+ echo; echo "================ LAYAR ================"
+@@ -72,3 +129,6 @@
+ echo; echo "== sysctl akhir =="; sysctl debug 2>/dev/null | grep xegfx | cut -c1-300
+ echo "== dmesg (xegfx/i915/drm) =="; sudo dmesg | grep -iE 'xegfx|i915|drm|guc' | tail -80 | cut -c1-300
+ echo "== SELESAI guest-test =="
++# VENTURA fase 8: satu-satunya baris yang dibaca host sebagai gerbang (cocok persis, seluruh baris). Skrip yang berhenti
++# lebih awal tidak mencetaknya = gerbang gagal.
++echo "GERBANG-DESKTOP: ${GERBANG:-GAGAL (tidak ditentukan)}"
+===== guest-desktop-on.sh
+--- /home/USER/VMs/macos/lab/guest-desktop-on.sh	2026-11-28 19:35:15.459099264 +0800
++++ guest/guest-desktop-on.sh	2026-11-29 14:28:09.001955161 +0800
+@@ -1,4 +1,5 @@
+ #!/bin/bash
++# VENTURA: salinan lab/guest-desktop-on.sh + satu blok di akhir (putusan setelah WindowServer di-restart).
+ # Dijalankan DI DALAM macOS lewat SSH setelah guest-test.sh (stage 7 sudah lolos).
+ # Menyerahkan desktop ke GPU Intel untuk boot ini saja (semua sakelar hilang saat restart).
+ # Diadaptasi dari samwu07/xegfx-thinkbook14plus-mtl metal-stack/desktop/desktop-on.sh.
+@@ -14,6 +15,10 @@
+ klog() { [ "${SLOWLOG:-0}" = 1 ] || return 0; log show --last "${1:-2m}" --style compact --predicate 'process == "kernel" AND (eventMessage CONTAINS[c] "nvaccel" OR eventMessage CONTAINS[c] "agdc" OR eventMessage CONTAINS[c] "nmx" OR eventMessage CONTAINS[c] "xeintelfb" OR eventMessage CONTAINS[c] "framebuffer")' 2>/dev/null; }
+ 
+ echo "== 0. prasyarat"
++# VENTURA: penanda dari penjaga (di bawah): di boot sebelumnya, dalam sesi yang sama, WindowServer crash-loop di GPU dan
++# guest di-reboot supaya kembali ke desktop CPU. Host menghapus penanda ini di awal tiap sesi baru (igpu-ventura.sh).
++FM=/Library/XeGfx/lab/gpu-desktop-failed
++[ ! -e "$FM" ] || die "desktop GPU sudah gagal di sesi ini ($(head -1 "$FM" 2>/dev/null)); guest di-reboot ke jalur CPU dan TIDAK dicoba lagi"
+ [ "$(sysctl -n debug.xegfx_stage 2>/dev/null)" = 7 ] || die "debug.xegfx_stage bukan 7"
+ ioreg -r -c NMXAccel -d 1 | grep NMXAccel > /dev/null || die "tidak ada layanan NMXAccel"
+ [ -d /Library/GPUBundles/NVMTLDriver.bundle ] || die "plugin sistem belum terpasang"
+@@ -85,10 +90,23 @@
+   [ $((i % 5)) = 1 ] && { printf '%s ' "$(date +%T)"; sysctl -n debug.nvaccel_pipe_validate debug.nvaccel_pipe_perform debug.nvaccel_pipe_complete \
+     debug.nvaccel_iop_ok debug.nvaccel_iop_ok_h4 debug.nvaccel_iop_fail debug.nvaccel_iop_empty debug.nvaccel_iop_flips debug.xegfx_agdc_k5_link debug.xegfx_agdc_k5_caps debug.xegfx_agdc_k5_why 2>/dev/null | tr '\n' ' '; echo; } >> "$C"
+   sleep 1; now=$(pgrep -x WindowServer | head -1)
++  # VENTURA: WindowServer tidak ada sama sekali selama 40 dtk berturut-turut = layar hitam tanpa proses; perlakukan sama
++  if [ -z "$now" ]; then gone=$((${gone:-0} + 1)); else gone=0; fi
++  if [ "${gone:-0}" -ge 40 ]; then starts=3; echo "$(date +%T) WindowServer tidak ada selama 40 dtk" >> "$G"; fi
+   if [ -n "$now" ] && [ "$now" != "$last" ]; then starts=$((starts + 1)); echo "$(date +%T) WindowServer start #$starts (pid $now)" >> "$G"; last=$now; fi
+   if [ $starts -gt 2 ]; then
+     printf '# dimatikan penjaga crash-loop %s: WindowServer restart %d kali\n-WindowServer\n' "$(date)" $starts > "$AL"
+-    echo "$(date +%T) CRASH LOOP: daftar izin jadi -WindowServer; WindowServer berikutnya di jalur software" >> "$G"; sync; exit 0
++    echo "$(date +%T) CRASH LOOP: daftar izin jadi -WindowServer" >> "$G"
++    # VENTURA (sesi 5, 29 Nov 14:13): di macOS 13 WindowServer TIDAK bisa kembali ke CPU dalam boot yang sama. Begitu
++    # akselerator memegang framebuffer (debug.nvaccelfb=1/3; tidak ada jalan mundur selain reboot, lihat nvrm-accel.cpp)
++    # dan plugin menolak memberi perangkat, CoreDisplay 13 berhenti di assert "Failed to create MetalDevice (...)"
++    # (CoreDisplay_CreateDisplayForCGXDisplayDevice) tiap 10 dtk -> layar hitam selamanya. Jadi: tandai, lalu REBOOT
++    # guest. Boot berikutnya WindowServer start sebelum akselerator ada = desktop CPU; guest-desktop-on.sh menolak
++    # mencoba lagi karena penanda ini; host memuat ulang driver seperti biasa setelah reboot.
++    mkdir -p /Library/XeGfx/lab
++    echo "$(date '+%F %T') WindowServer start $starts kali dalam $i dtk setelah pindah ke GPU" > /Library/XeGfx/lab/gpu-desktop-failed
++    echo "$(date +%T) VENTURA: guest di-reboot ke jalur CPU (penanda gpu-desktop-failed ditulis)" >> "$G"; sync
++    /sbin/shutdown -r now >> "$G" 2>&1; exit 0
+   fi
+ done
+ echo "$(date +%T) penjaga selesai: $starts start WindowServer dalam 10 menit" >> "$G"; sync
+@@ -105,6 +123,10 @@
+ for kv in NVMTL_NO_SURFACE_HOST NVMTL_SURFIN_UPLOAD; do sudo launchctl unsetenv "$kv" 2>/dev/null; done
+ for kv in $WS_ENV; do sudo launchctl setenv "${kv%%=*}" "${kv#*=}"; done
+ echo "env WindowServer: ${WS_ENV:-(tidak ada)}"
++# VENTURA: log plugin harus bisa ditulis WindowServer (_windowserver), mtlprobe (pengguna) dan aplikasi. Berkasnya milik
++# siapa pun yang membuatnya lebih dulu dan /tmp ber-sticky-bit, jadi di sesi 5 WindowServer tidak bisa menulis ke
++# berkas buatan mtlprobe dan tidak ada satu baris pun darinya. Dibuat ulang di sini, bisa ditulis semua.
++sudo rm -f /tmp/nvmtl.log; sudo touch /tmp/nvmtl.log; sudo chmod 666 /tmp/nvmtl.log
+ echo "== 5. restart WindowServer (layar gelap sebentar, lalu layar login)"
+ sync; old=$(pgrep -x WindowServer | head -1)
+ sudo killall WindowServer; sleep 5
+@@ -320,4 +342,21 @@
+ elif sysctl -n debug.xeintelfb_brightness > /dev/null 2>&1; then
+   sysctl -w debug.xeintelfb_brightness=$((B * 10)) > /dev/null 2>&1 && echo "kecerahan: ${B}%" || echo "kecerahan: GAGAL menulis ${B}% (AUX)"
+ else echo "kecerahan: sysctl driver tidak ada"; fi
+-echo "== desktop-on SELESAI =="
++# VENTURA: putusan. Di 13 belum pernah terbukti bahwa WindowServer boleh membaca daftar izin dan mendapat perangkat, jadi
++# dicek dari log plugin WindowServer yang baru, penghitung frame akselerator dan catatan penjaga (maks ~25 dtk).
++wsn=""; for i in 1 2 3 4 5 6 7 8 9 10; do wsn=$(pgrep -x WindowServer | head -1); [ -n "$wsn" ] && break; sleep 1; done   # di tengah crash-loop bisa kosong sesaat
++f0=$(sysctl -n debug.nvaccel_iop_ok_h4 2>/dev/null || echo 0); verdict="?"
++for i in 1 2 3 4 5 6 7 8 9 10; do
++  sleep 2
++  if [ -e /Library/XeGfx/lab/gpu-desktop-failed ] || grep -q 'CRASH LOOP' "$R/guard.log" 2>/dev/null; then verdict="TIDAK: crash-loop; penjaga me-reboot guest ke jalur CPU"; break; fi
++  wl=$(sudo cat /tmp/nvmtl.log 2>/dev/null | tr -cd '\11\12\15\40-\176' | grep "^pid $(pgrep -x WindowServer | head -1) NVMTL:")
++  f1=$(sysctl -n debug.nvaccel_iop_ok_h4 2>/dev/null || echo 0)
++  if printf '%s\n' "$wl" | grep -E 'cannot read nvmtl-allow|not allow-listed|denied by list|no device for WindowServer' > /dev/null; then verdict="TIDAK (plugin: $(printf '%s\n' "$wl" | grep -E 'cannot read|not allow-listed|denied by list|no device for' | tail -1 | sed -E 's/^pid [0-9]+ NVMTL: +//' | cut -c1-90))"; break; fi
++  if [ "$f1" -gt $((f0 + 20)) ]; then verdict="ya ($((f1 - f0)) frame lewat akselerator dalam $((i * 2)) dtk)"; break; fi
++done
++# frame mengalir saja belum cukup (sesi 5: 4 -> 12 frame lalu crash): WindowServer yang sama harus masih hidup
++if [ "${verdict#ya}" != "$verdict" ]; then sleep 6; [ "$(pgrep -x WindowServer | head -1)" = "$wsn" ] || [ "$(grep -c 'WindowServer start' "$R/guard.log" 2>/dev/null)" -le 1 ] || verdict="TIDAK STABIL: WindowServer berganti pid setelah frame mengalir (lihat guard.log)"; fi
++[ "$verdict" = "?" ] && verdict="BELUM JELAS (frame $f0 -> $f1; lihat nvmtl.log)"
++echo "-- plugin di WindowServer $(pgrep -x WindowServer | head -1):"; printf '%s\n' "$wl" | sed -E 's/^pid [0-9]+ NVMTL: +//' | tail -8 | cut -c1-200
++echo "-- penjaga:"; cat "$R/guard.log" 2>/dev/null | tail -3
++echo "== desktop-on SELESAI == WindowServer di GPU: $verdict; pid $wsn -> $(pgrep -x WindowServer | head -1); daftar izin: $(tr '\n' ' ' < /Library/GPUBundles/nvmtl-allow.txt 2>/dev/null)"
+===== guest-desktop-report.sh
+===== guest-tools/autostart.sh
+--- /home/USER/VMs/macos/lab/guest-tools/autostart.sh	2026-11-28 18:37:59.493071142 +0800
++++ guest/guest-tools/autostart.sh	2026-11-29 18:48:26.400266012 +0800
+@@ -1,26 +1,56 @@
+ #!/bin/bash
+-# autostart.sh: dijalankan launchd saat macOS lab boot (LaunchDaemon lab.igpu.autostart, sebagai root).
+-# Memuat driver iGPU (XgFbMove + XeGfx stage 1..7) lalu guest-desktop-on.sh TANPA menunggu host lewat SSH, supaya
+-# layar login tidak lama di jalur software. Host (igpu-lab.sh) membaca /var/run/igpu-lab-auto:
+-#   running            sedang bekerja, host menunggu
+-#   done               selesai, host tidak memuat apa pun
+-#   skipped: <sebab>   tidak dikerjakan, host memakai cara lama (SSH)
++# VENTURA autostart.sh (fase 9): dijalankan launchd saat macOS 13 boot (LaunchDaemon lab.igpu.autostart, sebagai root).
++# Turunan lab/guest-tools/autostart.sh, tetapi TIDAK memuat driver sendiri: ia menjalankan skrip yang sama dengan
++# jalur host (SSH) -- guest-test.sh (XgCompat13 >= 1.2.0 + uji-diri, XgFbMove, XeGfx, stage 1..7, mtlprobe, gerbang
++# tiga pipeline CoreDisplay; baris terakhir "GERBANG-DESKTOP: LOLOS") lalu guest-desktop-on.sh (dengan penjaga
++# crash-loop yang me-reboot guest ke jalur CPU) -- supaya layar login tidak menunggu host. Satu kode, dua pemanggil.
++# Host (igpu-ventura.sh load_guest) membaca /var/run/igpu-lab-auto:
++#   running            sedang bekerja, host menunggu (sampai ~3 menit)
++#   done               selesai, host tidak memuat apa pun (/var/run/igpu-lab-loaded juga dibuat)
++#   skipped: <sebab>   tidak dikerjakan, host memakai jalur SSH
+ #   failed: <sebab>    berhenti di tengah, host TIDAK mengulang (lihat log)
+-# Pengaman: tidak jalan tanpa iGPU (mode jendela), di Safe Mode, kalau ada /Library/XeGfx/lab/autostart-off, kalau
+-# seseorang sudah login, atau kalau percobaan otomatis sebelumnya tidak pernah selesai (macet/panic): boot itu dilewati
+-# sekali dan host yang memuat. Log: /Library/XeGfx/lab/autostart.log
++# Pengaman (semuanya berakhir di layar login CPU dengan SSH hidup; skrip ini tidak pernah me-reboot):
++#   - tidak jalan tanpa iGPU (mode jendela), di Safe Mode, dengan boot-arg -igpunoauto, kalau ada autostart-off, atau
++#     kalau seseorang sudah login;
++#   - gpu-desktop-failed (ditulis penjaga sebelum me-reboot): dilewati; host menghapusnya di awal sesi baru;
++#   - autostart-blocked: percobaan otomatis sebelumnya gagal, macet, atau tidak pernah selesai (panic). Selama berkas
++#     itu ada TIDAK ada percobaan otomatis lagi, berapa kali pun guest boot. Hanya host yang menghapusnya, di awal sesi
++#     baru, dan hanya kalau berkas itu bukan dari boot ini (/var/run/igpu-lab-autoblock-new) -- jadi setelah satu
++#     kegagalan paling sedikit satu sesi penuh berjalan lewat host sebelum autostart dicoba lagi;
++#   - tiap tahap punya batas waktu sendiri.
++# Log: /Library/XeGfx/lab/autostart.log, autostart-test.log (keluaran guest-test.sh), autostart-desktop-on.log
+ PATH=/usr/bin:/bin:/usr/sbin:/sbin
+ D=/Library/XeGfx/lab; L=$D/autostart.log; S=/var/run/igpu-lab-auto; U=${LAB_USER:-macuser}; P=$D/autostart-pending
++BL=$D/autostart-blocked; FM=$D/gpu-desktop-failed
+ mkdir -p "$D"; [ -f "$L" ] && tail -300 "$L" > "$L.tmp" 2>/dev/null && mv -f "$L.tmp" "$L"
+ st() { echo "$1" > "$S"; echo "$(date '+%F %T') $1" >> "$L"; }
++block() { echo "$(date '+%F %T') $1" > "$BL"; touch /var/run/igpu-lab-autoblock-new; sync; }
++# run_limited <detik> <berkas keluaran> <skrip>: skrip dijalankan sebagai $U; 0 = selesai, 124 = melewati batas (dihentikan)
++killtree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do killtree "$c" "$2"; done; kill -"$2" "$1" 2>/dev/null; }
++run_limited() {
++  local lim=$1 out=$2 scr=$3 t=0 pid
++  sudo -u "$U" -H /bin/bash "$scr" > "$out" 2>&1 &
++  pid=$!
++  while kill -0 $pid 2>/dev/null && [ $t -lt "$lim" ]; do sleep 1; t=$((t + 1)); done
++  if kill -0 $pid 2>/dev/null; then killtree $pid TERM; sleep 1; killtree $pid KILL; return 124; fi
++  wait $pid 2>/dev/null; return 0
++}
+ t0=$(date +%s)
++# Shut Down / Restart saat skrip ini masih bekerja: launchd mengirim TERM. Itu bukan macet dan bukan panic, jadi penanda
++# pending dibuang (tanpa blokir) dan skrip langsung keluar supaya shutdown tidak menunggu.
++trap 'rm -f "$P"; st "failed: dihentikan (TERM: shutdown/restart saat autostart bekerja)"; exit 0' TERM
+ [ -e "$D/autostart-off" ] && { st "skipped: autostart-off"; exit 0; }
+ [ "$(sysctl -n kern.safeboot 2>/dev/null)" = 1 ] && { st "skipped: Safe Mode"; exit 0; }
+ case " $(sysctl -n kern.bootargs) " in *" -igpunoauto "*) st "skipped: boot-arg -igpunoauto"; exit 0 ;; esac
+-[ -f "$D/guest-desktop-on.sh" ] || { st "skipped: tidak ada $D/guest-desktop-on.sh"; exit 0; }
+-found=0; for i in $(seq 1 20); do ioreg -l -w0 -r -c IOPCIDevice | grep -F '"device-id" = <557d0000>' > /dev/null && { found=1; break; }; sleep 1; done
++for f in guest-test.sh guest-desktop-on.sh; do [ -f "$D/$f" ] || { st "skipped: tidak ada $D/$f"; exit 0; }; done
++# perangkat PCI sudah terdaftar jauh sebelum launchd menjalankan daemon; 5 kali cukup (lab: 20), supaya di mode jendela
++# daemon selesai dalam beberapa detik
++found=0; for i in $(seq 1 5); do ioreg -l -w0 -r -c IOPCIDevice | grep -F '"device-id" = <557d0000>' > /dev/null && { found=1; break; }; sleep 1; done
+ [ $found = 1 ] || { st "skipped: tidak ada iGPU 8086:7d55 (mode jendela)"; exit 0; }
+-if [ -e "$P" ]; then rm -f "$P"; sync; st "skipped: percobaan otomatis sebelumnya tidak pernah selesai"; exit 0; fi
++# penjaga crash-loop me-reboot guest saat guest-desktop-on.sh mungkin belum selesai: penanda pending dari boot itu bukan macet
++[ -e "$FM" ] && { rm -f "$P"; st "skipped: gpu-desktop-failed ($(head -1 "$FM" | cut -c1-90))"; exit 0; }
++if [ -e "$P" ]; then rm -f "$P"; block "percobaan otomatis sebelumnya tidak pernah selesai (macet/panic)"; st "skipped: percobaan otomatis sebelumnya tidak pernah selesai; diblokir sampai sesi baru"; exit 0; fi
++[ -e "$BL" ] && { st "skipped: autostart-blocked ($(head -1 "$BL" | cut -c1-90))"; exit 0; }
+ st running
+ # keadaan yang sama seperti saat host memuat lewat SSH: WindowServer hidup dan panel sudah di framebuffer XeGfxIntelFB
+ for i in $(seq 1 90); do pgrep -x WindowServer > /dev/null && break; sleep 1; done
+@@ -29,19 +59,18 @@
+ case "$cu" in ""|root|_*) ;; *) st "skipped: $cu sudah login"; exit 0 ;; esac
+ touch "$P"; sync
+ echo "$(date '+%F %T') mulai memuat ($(( $(date +%s) - t0 )) dtk setelah launchd)" >> "$L"
+-kmutil load -b org.local.XgFbMove >> "$L" 2>&1
+-kmutil load -b org.watchthelight.XeGfx >> "$L" 2>&1
+-kmutil showloaded 2>/dev/null | grep -F 'org.watchthelight.XeGfx (' > /dev/null || { rm -f "$P"; st "failed: XeGfx tidak termuat"; exit 0; }
+-for s in 1 2 3 4 5 6 7; do
+-  sync; sysctl debug.xegfx_stage=$s >> "$L" 2>&1; rc=$?
+-  t=0; while [ "$(sysctl -n debug.xegfx_running 2>/dev/null)" != 0 ] && [ $t -lt 90 ]; do sleep 1; t=$((t + 1)); done
+-  if [ $rc != 0 ] || [ "$(sysctl -n debug.xegfx_running)" != 0 ] || [ "$(sysctl -n debug.xegfx_stage)" -lt $s ]; then
+-    rm -f "$P"; st "failed: stage $s (rc $rc, stage $(sysctl -n debug.xegfx_stage))"; exit 0; fi
+-done
+-echo "$(date '+%F %T') stage 7 lolos, menjalankan desktop-on" >> "$L"
+-rm -f /tmp/nvmtl.log
+-sudo -u "$U" -H bash "$D/guest-desktop-on.sh" > "$D/autostart-desktop-on.log" 2>&1
++# bisa ditulis semua proses (WindowServer menambah barisnya sendiri); guest-test.sh melakukan hal yang sama lewat sudo
++rm -f /tmp/nvmtl.log; touch /tmp/nvmtl.log; chmod 666 /tmp/nvmtl.log
++run_limited 240 "$D/autostart-test.log" "$D/guest-test.sh"; rc=$?
++g=$(grep -a '^GERBANG-DESKTOP: ' "$D/autostart-test.log" | tail -1)
++echo "$(date '+%F %T') guest-test.sh rc $rc; $(grep -a 'results s0' "$D/autostart-test.log" | tail -1 | tr -s ' '); ${g:-tanpa baris gerbang}" >> "$L"
++if [ $rc != 0 ] || ! grep -qax 'GERBANG-DESKTOP: LOLOS' "$D/autostart-test.log"; then
++  rm -f "$P"; block "guest-test.sh: rc $rc, ${g:-tanpa baris gerbang}"
++  st "failed: guest-test.sh (rc $rc; ${g:-tanpa baris gerbang}); desktop tetap di CPU"; exit 0
++fi
++run_limited 150 "$D/autostart-desktop-on.log" "$D/guest-desktop-on.sh"; rc=$?
+ rm -f "$P"; sync
+-if grep -q 'desktop-on SELESAI' "$D/autostart-desktop-on.log"; then touch /var/run/igpu-lab-loaded; st done
+-else st "failed: $(grep 'GAGAL' "$D/autostart-desktop-on.log" | tail -1 | cut -c1-120)"; fi
++if [ $rc = 0 ] && grep -q 'desktop-on SELESAI' "$D/autostart-desktop-on.log"; then touch /var/run/igpu-lab-loaded; st done
++else block "guest-desktop-on.sh: rc $rc, $(grep -a 'GAGAL' "$D/autostart-desktop-on.log" | tail -1 | cut -c1-120)"
++  st "failed: guest-desktop-on.sh (rc $rc) $(grep -a 'GAGAL' "$D/autostart-desktop-on.log" | tail -1 | cut -c1-120)"; fi
+ echo "$(date '+%F %T') total $(( $(date +%s) - t0 )) dtk" >> "$L"
+===== guest-tools/gfx
+===== guest-tools/lab.igpu.autostart.plist
+===== hanya di Ventura (tidak ada di lab): caprobe.m first-step.sh guest-desktop-on.sh guest-desktop-report.sh guest-test.sh guest-tools install-session-files.sh 

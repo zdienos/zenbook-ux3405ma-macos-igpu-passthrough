@@ -1,0 +1,76 @@
+1.1.0
+== 1. wrapper in the installed 1.1.0: every instruction that reads or writes memory through a register other than rsp/rbp/rip
+instructions: 240
+-- lock-prefixed instructions:
+201:0000000000001290	lock
+202-0000000000001291	orl	$0x0, (%rsp)
+-- the loop that should touch the pages (around the pages-touched counter, OSAddAtomic64/incq):
+63:0000000000000ff4	xorl	%ebx, %ebx
+66:0000000000001000	xorl	%r15d, %r15d
+73:0000000000001023	addq	$0x1000, %rbx                   ## imm = 0x1000
+96:00000000000010c0	xorl	%r13d, %r13d
+97:00000000000010c3	xorl	%ebx, %ebx
+98:00000000000010c5	xorl	%eax, %eax
+151:00000000000011a6	xorl	%eax, %eax
+173:0000000000001216	xorl	%eax, %eax
+190:000000000000125d	xorl	%eax, %eax
+197:000000000000127d	xorl	%ebx, %ebx
+202:0000000000001291	orl	$0x0, (%rsp)
+206:00000000000012a2	addq	$0x1000, %rbx                   ## imm = 0x1000
+216:00000000000012d0	xorl	%ebx, %ebx
+217:00000000000012d2	xorl	%r14d, %r14d
+225:00000000000012f4	addq	$0x1000, %rbx                   ## imm = 0x1000
+236:0000000000001329	xorl	%eax, %eax
+== 2. xnu-8796 IOMemoryMap::wireRange
+IOMemoryMap::wireRange(
+	uint32_t                options,
+	mach_vm_size_t          offset,
+	mach_vm_size_t          length)
+{
+	IOReturn kr;
+	mach_vm_address_t start = trunc_page_64(fAddress + offset);
+	mach_vm_address_t end   = round_page_64(fAddress + offset + length);
+	vm_prot_t prot;
+
+	prot = (kIODirectionOutIn & options);
+	if (prot) {
+		kr = vm_map_wire_kernel(fAddressMap, start, end, prot, (vm_tag_t) fMemory->getVMTag(kernel_map), FALSE);
+	} else {
+		kr = vm_map_unwire(fAddressMap, start, end, FALSE);
+	}
+
+	return kr;
+}
+== 3. xnu-8796 getPhysicalSegment, physical types: adjacent ranges are merged (so splitting ranges into single pages changes nothing)
+		mach_vm_address_t addr;
+
+		// Find starting address within the vector of ranges
+		for (;;) {
+			getAddrLenForInd(addr, length, type, vec, rangesIndex, _task);
+			if (offset < length) {
+				break;
+			}
+			offset -= length; // (make offset relative)
+			rangesIndex++;
+		}
+
+		// Now that we have the starting range,
+		// lets find the last contiguous range
+		addr   += offset;
+		length -= offset;
+
+		for (++rangesIndex; rangesIndex < _rangesCount; rangesIndex++) {
+			mach_vm_address_t newAddr;
+			mach_vm_size_t    newLen;
+
+			getAddrLenForInd(newAddr, newLen, type, vec, rangesIndex, _task);
+			if (addr + length != newAddr) {
+				break;
+			}
+			length += newLen;
+		}
+		if (addr) {
+			address = (IOPhysicalAddress) addr; // Truncate address to 32bit
+		}
+	} else {
+		IOMDDMAWalkSegmentState _state;

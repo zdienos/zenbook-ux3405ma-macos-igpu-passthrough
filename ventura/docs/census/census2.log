@@ -1,0 +1,71 @@
+== after:  134 FAIL 2587 LIB    4 NOTRUN 3413 OK    2 SAMPLED    2 TIMEOUT  105 nvmtl_translate: 
+== before:  135 FAIL 2587 LIB 3408 OK    6 TIMEOUT  105 nvmtl_translate: 
+== reasons AFTER (first line of the error, counted)
+   9 native emitter: owned Load has operands outside the core grammar; raw construction failed: native emitter: hel
+   7 ray query: air.intersect.triangle_data has 15 arguments, expected 18
+   5 native emitter: visible function "prefixPrimary_4xf" is called on a live path but no linked function supplies 
+   4 ray query: air.intersect.instancing.triangle_data.primitive_motion.instance_motion — motion, curve and inter
+   4 ray query: air.intersect.instancing.triangle_data.instance_motion — motion, curve and intersection-function 
+   4 ray query: air.intersect.instancing.primitive_motion.instance_motion — motion, curve and intersection-functi
+   4 ray query: air.intersect.instancing.primitive_motion — motion, curve and intersection-function shapes are no
+   4 ray query: air.intersect.instancing.instance_motion — motion, curve and intersection-function shapes are not
+   4 ray query: air.intersect.instancing has 17 arguments, expected 20
+   3 native emitter: unsupported Metal visible function reference; dynamic linked functions are not expressible in 
+   3 native emitter: owned UConvert %809 references undefined id %3168
+   3 native emitter: owned UConvert %1028 references undefined id %2449
+   3 entry parameter 12 declares AIR role `air.render_target_array_index`, which has no lowering; emitting the modu
+   3 AIR family air.set_vertex_buffer_render_command.p2i8 has no Vulkan equivalent; emitting the module would silen
+   2 unrecognized AIR intrinsic family: air.get_imageblock_num_colors
+   2 ray query: air.intersect.triangle_data.primitive_motion — motion, curve and intersection-function shapes are
+   2 ray query: air.intersect.primitive_motion — motion, curve and intersection-function shapes are not carried y
+   2 ray query: air.intersect.instancing.world_space_data.primitive_motion.instance_motion — motion, curve and in
+   2 ray query: air.intersect.instancing.world_space_data.primitive_motion — motion, curve and intersection-funct
+   2 ray query: air.intersect.instancing.world_space_data.instance_motion — motion, curve and intersection-functi
+   2 ray query: air.intersect.instancing.world_space_data has 17 arguments, expected 20
+   2 ray query: air.intersect.instancing.triangle_data.world_space_data.primitive_motion.instance_motion — motion
+   2 ray query: air.intersect.instancing.triangle_data.world_space_data.primitive_motion — motion, curve and inte
+   2 ray query: air.intersect.instancing.triangle_data.world_space_data.instance_motion — motion, curve and inter
+   2 ray query: air.intersect.instancing.triangle_data.world_space_data has 17 arguments, expected 20
+   2 ray query: air.intersect.instancing.triangle_data.primitive_motion — motion, curve and intersection-function
+   2 ray query: air.intersect.instancing.triangle_data has 17 arguments, expected 20
+   2 ray query: air.intersect.instancing.extended_limits has 17 arguments, expected 20
+   2 native emitter: unsupported indirect call through function pointer %1312 (Metal visible function table); not e
+   2 native emitter: unsupported indirect call through function pointer %1304 (Metal visible function table); not e
+   2 native emitter: unsupported indirect call through function pointer %1016 (Metal visible function table); not e
+   2 native emitter: unsupported indirect call through function pointer %1008 (Metal visible function table); not e
+   2 native emitter: an imageblock cell coordinate is not a linear function of a thread position, so the tile has n
+   2 AIR family air.set_pipeline_state_compute_command has no Vulkan equivalent; emitting the module would silently
+   2 AIR family air.set_kernel_buffer_compute_command.p2i8 has no Vulkan equivalent; emitting the module would sile
+   2 
+   1 native emitter: visible function "surfaceShader" is called on a live path but no linked function supplies it; 
+   1 native emitter: visible function "surfaceShader" is called on a live path but no linked function supplies it
+   1 native emitter: visible function "geometryModifier" is called on a live path but no linked function supplies i
+   1 native emitter: unsupported indirect call through function pointer %804 (Metal visible function table); not ex
+== per metallib AFTER: ok fail timeout crash lib
+  32 76 0 0 3  /System/Library/CoreServices/MTLReplayer.app/Contents/Resources/default.metallib
+  46 1 0 0 0  /System/Library/Extensions/AppleMetalOpenGLRenderer.bundle/Contents/Resources/default.metallib
+  83 2 0 0 0  /System/Library/Frameworks/MLCompute.framework/Versions/A/Resources/default.metallib
+  155 10 0 0 0  /System/Library/Frameworks/Metal.framework/Versions/A/Resources/MTLBVHBuilder.metallib
+  2 0 0 0 148 SAMPLED 150 of 4119 /System/Library/Frameworks/MetalPerformanceShaders.framework/Versions/A/Frameworks/MPSCore.framework/Versions/A/Resources/default.metallib
+  144 6 0 0 0 SAMPLED 150 of 1825 /System/Library/Frameworks/MetalPerformanceShaders.framework/Versions/A/Frameworks/MPSImage.framework/Versions/A/Resources/default.metallib
+  140 2 2 0 0  /System/Library/Frameworks/MetalPerformanceShaders.framework/Versions/A/Frameworks/MPSMatrix.framework/Versions/A/Resources/default.metallib
+  0 0 0 0 0 NOTRUN 148 files /System/Library/Frameworks/MetalPerformanceShaders.framework/Versions/A/Frameworks/MPSNDArray.framework/Versions/A/Resources/default.metallib
+  0 0 0 0 0 NOTRUN 894 files /System/Library/Frameworks/MetalPerformanceShaders.framework/Versions/A/Frameworks/MPSNeuralNetwork.framework/Versions/A/Resources/default.metallib
+  0 0 0 0 0 NOTRUN 66 files /System/Library/Frameworks/MetalPerformanceShaders.framework/Versions/A/Frameworks/MPSRayIntersector.framework/Versions/A/Resources/default.metallib
+  7 2 0 0 0  /System/Library/Frameworks/VideoToolbox.framework/Versions/A/Resources/default.metallib
+  39 2 0 0 0  /System/Library/PrivateFrameworks/CMImaging.framework/Versions/A/Resources/default.metallib
+  19 1 0 0 0  /System/Library/PrivateFrameworks/CorePhotogrammetry.framework/Versions/A/Resources/ComputerVision_Tess_Kernels.metallib
+  280 17 0 0 112  /System/Library/PrivateFrameworks/CoreRE.framework/Versions/A/Resources/default.metallib
+  0 0 0 0 0 NOTRUN 1984 files /System/Library/PrivateFrameworks/Espresso.framework/Versions/A/Resources/default.metallib
+  0 7 0 0 0  /System/Library/PrivateFrameworks/MetalTools.framework/Versions/A/Resources/MTLGPUDebugICBSupport.metallib
+  46 1 0 0 0  /System/Library/PrivateFrameworks/RenderBox.framework/Versions/A/Resources/default.metallib
+  248 7 0 0 0  /System/Library/PrivateFrameworks/VFX.framework/Versions/A/Resources/default.metallib
+== fixed by the sampler pass (not OK before, OK after)
+75/fixed_frag_lpf_cpf.fragment.ll
+75/fixed_frag_lph_cpf.fragment.ll
+75/fixed_frag_lph_cph.fragment.ll
+76/deferredShadowCascades_frag.fragment.ll
+76/deferredShadow_frag.fragment.ll
+== regressions (OK before, not OK after)
+== changed in the other direction or only by time limit (OK after with limit differences are possible: after ran at 60 s up to MPSImage, before at 20 s)
+CENSUS2-DONE

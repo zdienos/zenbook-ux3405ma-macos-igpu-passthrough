@@ -1,0 +1,162 @@
+#!/bin/bash
+# gfx: sakelar uji akselerasi desktop (lab iGPU). Semua bisa diubah saat desktop berjalan, tanpa restart.
+#   gfx                    keadaan sekarang
+#   gfx uji                UJI TERPANDU: 8 tahap @25 detik, mencatat fps dan jawabanmu (hasil dibaca dari Linux)
+#   gfx fps [detik]        frame per detik yang sampai ke panel
+#   gfx jeda [detik]       UJI PENDEK: sebaran jeda antar-frame, wsmark off lalu on (geser jendela terus)
+#   gfx tangkap [detik]    UJI PENDEK: apakah frame tampil sebelum GPU selesai (wsmark off lalu on)
+#   gfx terang [persen]    kecerahan panel (mis. gfx terang 30, gfx terang +10); diingat antar-sesi
+#   gfx tutup              UJI PENDEK: artefak saat menutup jendela, 4 tahap sakelar
+#   gfx kamera <cara>      webcam lewat ehci | ehci-besar | xhci | off (uji mana yang memberi gambar)
+#   gfx wsmark on|off      on = jalur cepat (tanda selesai), off = WindowServer menunggu tiap komposit (default lab)
+#   gfx clflush on|off     flush cache CPU sebelum frame disalin
+#   gfx live <angka>       sakelar plugin: 1 tunggu blit, 2 compute, 4 render, 8 semua, 1024 hitung balapan; 0 = mati
+#   gfx pin on|off         cache tekstur permukaan (surfpin)
+#   gfx region on|off      salinan snapshot per wilayah (barrier-region)
+#   gfx cepat              CALON SETELAN 60 fps: wsmark on + tanpa pin (dua kali uji tanpa artefak)
+#   gfx normal             kembali ke setelan default lab (wsmark off, live 8)
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+GB=/Library/GPUBundles; LIVE=$GB/nvmtl/xe-live; R=/Library/XeGfx/desktop/lab-last; H=$R/gfx-history.log
+v() { case "$1" in on|1) echo 1;; off|0) echo 0;; *) echo "pakai: on|off" >&2; exit 2;; esac; }
+note() {
+  echo "$(date '+%F %T') $*" | sudo tee -a "$H" > /dev/null
+  echo "pid 0 NVMTL: ==== gfx $(date '+%T') $* ====" | sudo tee -a /tmp/nvmtl.log > /dev/null
+}
+set_wsmark()  { sudo sysctl -w debug.nvaccel_surface_gpu_on="$1" > /dev/null; }
+set_clflush() { sudo sysctl -w debug.nvaccel_iop_clflush="$1" > /dev/null; }
+set_live()    { sleep 1.1; if [ "$1" = 0 ]; then sudo rm -f "$LIVE"; else echo "$1" | sudo tee "$LIVE" > /dev/null; fi; }   # plugin membandingkan mtime per detik
+set_pin()     { if [ "$1" = 1 ]; then sudo rm -f "$GB/nosurfpin"; else sudo touch "$GB/nosurfpin"; fi; }
+set_region()  { if [ "$1" = 1 ]; then sudo rm -f "$GB/nobarrierregion"; else sudo touch "$GB/nobarrierregion"; fi; }
+state() {
+  echo "wsmark=$(sysctl -n debug.nvaccel_surface_gpu_on) clflush=$(sysctl -n debug.nvaccel_iop_clflush) live=$(cat "$LIVE" 2>/dev/null || echo 0)" \
+       "pin=$([ -e "$GB/nosurfpin" ] && echo 0 || echo 1) region=$([ -e "$GB/nobarrierregion" ] && echo 0 || echo 1) flip=$(sysctl -n debug.nvaccel_xeflip)"
+}
+cnt() { sysctl -n debug.nvaccel_iop_ok_h4 debug.nvaccel_surface_gpu_pend debug.nvaccel_surface_gpu_ready debug.nvaccel_surface_gpu_ready_late \
+        debug.nvaccel_surface_gpu_timeouts debug.nvaccel_surface_gpu_waits debug.nvaccel_iop_fail 2> /dev/null | tr '\n' ' '; }
+normal() { set_wsmark 0; set_clflush 0; set_live 8; set_pin 1; set_region 1; }   # live 8 = default lab (tanpa artefak tutup-jendela)
+
+# tahap: nama wsmark clflush live pin region
+phase() {
+  local name=$1 secs=${PHASE_SECS:-25}
+  set_wsmark "$2"; set_clflush "$3"; set_live "$4"; set_pin "$5"; set_region "$6"
+  sleep 2.5                                   # plugin membaca ulang sakelar tiap 0,25-1 detik
+  note "tahap $name mulai: $(state)"
+  echo; echo "=== Tahap $name ($secs detik) ==="
+  echo "    Lakukan: buka System Settings, klik 2-3 menu di kirinya, lalu geser jendelanya berputar-putar."
+  local f0 p0 r0 l0 t0 w0 x0 f1 p1 r1 l1 t1 w1 x1 a b d sum=0 max=0 min=9999 i
+  read -r f0 p0 r0 l0 t0 w0 x0 <<< "$(cnt)"; a=$f0
+  for i in $(seq 1 "$secs"); do
+    sleep 1; b=$(sysctl -n debug.nvaccel_iop_ok_h4); d=$((b - a)); a=$b
+    sum=$((sum + d)); [ "$d" -gt "$max" ] && max=$d; [ "$d" -lt "$min" ] && min=$d
+    printf '\r    %2d/%d dtk  %3d fps ' "$i" "$secs" "$d"
+  done; echo
+  read -r f1 p1 r1 l1 t1 w1 x1 <<< "$(cnt)"
+  local art lancar
+  read -r -p "    Ada artefak (jendela kosong / harus dilukis kursor)? [y/t]: " art
+  read -r -p "    Kelancaran geser jendela, 1 (patah) sampai 5 (mulus): " lancar
+  local line="tahap $name selesai: fps rata $((sum / secs)) maks $max min $min | pend $((p1 - p0)) ready $((r1 - r0)) late $((l1 - l0)) timeout $((t1 - t0)) waits $((w1 - w0)) gagal $((x1 - x0)) copy_us $(sysctl -n debug.nvaccel_iop_copy_us) | artefak=$art lancar=$lancar"
+  note "$line"; RES="$RES
+$(printf '%-22s fps %3d (maks %3d)  artefak=%-2s lancar=%s' "$name" $((sum / secs)) "$max" "$art" "$lancar")"
+}
+
+case "${1:-status}" in
+  wsmark)  set_wsmark "$(v "$2")";  note "manual: $(state)" ;;
+  clflush) set_clflush "$(v "$2")"; note "manual: $(state)" ;;
+  live)    case "$2" in ''|*[!0-9]*) echo "pakai: gfx live <angka>" >&2; exit 2;; esac; set_live "$2"; note "manual: $(state)" ;;
+  pin)     set_pin "$(v "$2")";     note "manual: $(state)" ;;
+  region)  set_region "$(v "$2")";  note "manual: $(state)" ;;
+  normal)  normal; note "manual: $(state)" ;;
+  cepat)   set_clflush 0; set_live 0; set_region 1; set_pin 0; set_wsmark 1; note "manual cepat: $(state)"; echo "Mode cepat aktif (wsmark on, tanpa pin). Kembali: gfx normal" ;;
+  fps)     N=${2:-15}; a=$(sysctl -n debug.nvaccel_iop_ok_h4); sum=0
+           for i in $(seq 1 "$N"); do sleep 1; b=$(sysctl -n debug.nvaccel_iop_ok_h4); printf '%2d dtk: %3d fps\n' "$i" $((b - a)); sum=$((sum + b - a)); a=$b; done
+           echo "rata-rata $((sum / N)) fps"; exit 0 ;;
+  jeda)
+    # jeda antar-frame (bukan rata-rata): 2 x N detik, wsmark off lalu on. Geser jendela berputar-putar sepanjang ukuran.
+    N=${2:-20}; [ -x /usr/local/bin/fps-gaps ] || { echo "fps-gaps belum terpasang"; exit 1; }
+    trap 'echo; normal; note "jeda dibatalkan: $(state)"; exit 130' INT
+    for w in 0 1; do
+      set_wsmark $w; sleep 2.5; note "jeda mulai: $(state)"
+      echo; echo "=== wsmark=$w: geser sebuah jendela berputar-putar selama $N detik, MULAI SEKARANG ==="
+      /usr/local/bin/fps-gaps "$N" | sudo tee -a "$H"
+    done
+    normal; trap - INT; note "jeda selesai: $(state)"
+    read -r -p "Kursor: apakah terasa lebih mulus dari sebelumnya, dan bentuknya benar? (tulis bebas): " k; note "kesan kursor: $k"
+    echo "Tersimpan. Matikan macOS seperti biasa lalu bilang 'cek log lab'."; exit 0 ;;
+  terang)
+    # kecerahan panel OLED lewat DP AUX (XeGfxIntelFB 0.10.3-lab). gfx terang = lihat; gfx terang 40 = 40%; +10 / -10
+    cur=$(sysctl -n debug.xeintelfb_brightness 2>/dev/null) || { echo "driver kecerahan tidak ada (debug.xeintelfb_brightness)"; exit 1; }
+    [ "$cur" -ge 0 ] 2>/dev/null || { echo "panel tidak menjawab lewat AUX (lihat laporan lab)"; exit 1; }
+    pct=$(( (cur + 5) / 10 ))
+    case "${2:-}" in
+      "") echo "kecerahan ${pct}%"; exit 0 ;;
+      [+-][0-9]*) want=$(( pct + $2 )) ;;
+      [0-9]*) want=$2 ;;
+      *) echo "pakai: gfx terang [persen | +langkah | -langkah]" >&2; exit 2 ;;
+    esac
+    [ "$want" -lt 1 ] && want=1; [ "$want" -gt 100 ] && want=100
+    if sysctl -w debug.xeintelfb_brightness=$(( want * 10 )) > /dev/null 2>&1; then
+      echo "$want" | sudo tee /Library/XeGfx/brightness-pref > /dev/null; note "terang: ${want}%"; echo "kecerahan ${want}% (diingat untuk sesi berikutnya)"
+    else note "terang: GAGAL menulis ${want}%"; echo "gagal mengubah kecerahan (lihat laporan lab)"; exit 1; fi
+    exit 0 ;;
+  tutup)
+    # artefak piksel acak saat MENUTUP jendela: sakelar mana yang menghilangkannya? 4 tahap, jawab y/t
+    sudo -v || exit 1
+    trap 'echo; normal; note "tutup dibatalkan: $(state)"; exit 130' INT
+    t() { # nama wsmark clflush live pin region
+      set_wsmark "$2"; set_clflush "$3"; set_live "$4"; set_pin "$5"; set_region "$6"; sleep 3
+      echo; echo "=== Tahap $1: buka lalu tutup 5-6 jendela (Finder, System Settings, TextEdit), perhatikan piksel acak ==="
+      read -r -p "    Tekan Enter kalau sudah mencoba, lalu jawab. Ada artefak? [y/t]: " k
+      note "tutup tahap $1: $(state) artefak=$k"
+    }
+    note "TUTUP mulai"
+    t "1-bawaan-plugin"  0 0 0 1 1
+    t "2-tanpa-region"   0 0 0 1 0
+    t "3-tanpa-pin"      0 0 0 0 1
+    t "4-tunggu-semua"   0 0 8 1 1
+    normal; trap - INT; note "TUTUP selesai: $(state)"
+    echo "Tersimpan. Tunggu 15 detik, matikan macOS seperti biasa, lalu bilang 'cek log lab'."; exit 0 ;;
+  kamera)
+    # pindahkan webcam ke pengendali USB virtual lain (dikerjakan Linux dalam ~5 detik): gfx kamera ehci|ehci-besar|xhci|off
+    case "${2:-}" in xhci|ehci|ehci-besar|off) ;; *) echo "pakai: gfx kamera ehci | ehci-besar | xhci | off"; system_profiler SPCameraDataType 2>/dev/null | grep -E "Model ID" ; exit 2;; esac
+    echo "cam $2" > "$R/host-request"; note "kamera: minta $2"
+    echo "Diminta: kamera lewat $2. Tutup Photo Booth, tunggu 10 detik, lalu buka lagi."; exit 0 ;;
+  tangkap)
+    # apakah frame sampai ke panel sebelum GPU selesai? wsmark off (pembanding) lalu on; lihat guest-tools/wscap.c
+    N=${2:-20}; [ -x /usr/local/bin/wscap ] || { echo "wscap belum terpasang"; exit 1; }
+    sudo -v || exit 1
+    trap 'echo; normal; sudo sysctl -w debug.nvaccel_iop_cap_arm=0 > /dev/null; note "tangkap dibatalkan: $(state)"; exit 130' INT
+    sudo rm -rf "$R/wscap"; sudo mkdir -p "$R/wscap/off" "$R/wscap/on"
+    for w in 0 1; do
+      set_wsmark $w; sleep 2.5; note "tangkap mulai: $(state)"
+      echo; echo "=== Bagian $((w + 1)) dari 2 ($N detik): buka-tutup System Settings, klik menu kirinya, geser jendelanya. MULAI SEKARANG ==="
+      sudo /usr/local/bin/wscap "$N" 3000 "$R/wscap/$([ $w = 1 ] && echo on || echo off)" | sudo tee -a "$H"
+      [ $w = 1 ] && { read -r -p "    Tadi (bagian 2) terlihat artefak? [y/t]: " k; note "tangkap wsmark=1 artefak=$k"; }
+    done
+    normal; trap - INT; note "tangkap selesai: $(state)"
+    sudo tar -C "$R" -cf "$R/wscap.tar" wscap 2> /dev/null
+    echo "Tersimpan. Tunggu 15 detik, matikan macOS seperti biasa, lalu bilang 'cek log lab'."; exit 0 ;;
+  uji)
+    sudo -v || exit 1
+    [ "$(sysctl -n debug.nvaccel_xeflip)" = 0 ] || { echo "matikan flip dulu: xeflip off"; exit 1; }
+    echo "Uji terpandu: 8 tahap. Di tiap tahap lakukan hal yang sama, lalu jawab dua pertanyaan."
+    echo "Biarkan Terminal ini tetap terlihat. Kalau layar jadi tidak bisa dipakai: Ctrl+C lalu ketik: gfx normal"
+    trap 'echo; normal; note "uji dibatalkan: $(state)"; echo "dibatalkan, setelan dikembalikan"; exit 130' INT
+    note "UJI mulai"; RES=""
+    #     nama                   wsmark clflush live pin region
+    phase "A-dasar(wsmark-off)"  0 0 0    1 1
+    phase "B-wsmark-on"          1 0 1024 1 1
+    phase "C-tanpa-pin"          1 0 1024 0 1
+    phase "D-tanpa-region"       1 0 1024 1 0
+    phase "E-tunggu-blit"        1 0 1025 1 1
+    phase "F-tunggu-compute"     1 0 1026 1 1
+    phase "G-tunggu-render"      1 0 1028 1 1
+    phase "H-wsmark+clflush"     1 1 1024 1 1
+    normal; trap - INT; note "UJI selesai: $(state)"
+    echo; echo "=== Ringkasan ===$RES"; echo
+    echo "Selesai, setelan sudah kembali ke default. Hasil tersimpan; matikan macOS seperti biasa lalu bilang 'cek log lab'."
+    exit 0 ;;
+  status|"") ;;
+  *) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac
+state
+sysctl debug.nvaccel_surface_gpu_timeouts debug.nvaccel_iop_ok_h4 debug.nvaccel_iop_fail debug.nvaccel_iop_copy_us 2>&1

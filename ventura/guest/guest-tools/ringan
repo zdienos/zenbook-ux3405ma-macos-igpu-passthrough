@@ -1,0 +1,34 @@
+#!/bin/bash
+# ringan.sh: setelan macOS supaya ringan (tanpa transparansi/animasi). Dijalankan sebagai user yang bersangkutan.
+#   bash ringan.sh          pasang      bash ringan.sh batal    kembalikan ke bawaan
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+w() { defaults write "$@" 2>&1 | sed 's/^/   GAGAL: /'; }
+if [ "${1:-}" = batal ]; then
+  for k in reduceTransparency reduceMotion; do defaults delete com.apple.universalaccess $k 2>/dev/null; done
+  for k in launchanim mineffect expose-animation-duration autohide-time-modifier autohide-delay show-recents springboard-show-duration springboard-hide-duration; do defaults delete com.apple.dock $k 2>/dev/null; done
+  for k in NSAutomaticWindowAnimationsEnabled NSWindowResizeTime QLPanelAnimationDuration NSToolbarFullScreenAnimationDuration NSBrowserColumnAnimationSpeedMultiplier NSDocumentRevisionsWindowTransformAnimation; do defaults delete -g $k 2>/dev/null; done
+  defaults delete com.apple.finder DisableAllAnimations 2>/dev/null
+  killall Dock Finder 2>/dev/null; echo "setelan ringan dibatalkan"; exit 0
+fi
+# transparansi dan gerak (Accessibility)
+w com.apple.universalaccess reduceTransparency -bool true
+w com.apple.universalaccess reduceMotion -bool true
+# Dock dan Mission Control
+w com.apple.dock launchanim -bool false
+w com.apple.dock mineffect -string scale
+w com.apple.dock expose-animation-duration -float 0.1
+w com.apple.dock autohide-time-modifier -float 0
+w com.apple.dock autohide-delay -float 0
+w com.apple.dock show-recents -bool false
+w com.apple.dock springboard-show-duration -float 0
+w com.apple.dock springboard-hide-duration -float 0
+# jendela, lembar dialog, Quick Look
+w -g NSAutomaticWindowAnimationsEnabled -bool false
+w -g NSWindowResizeTime -float 0.001
+w -g QLPanelAnimationDuration -float 0
+w -g NSToolbarFullScreenAnimationDuration -float 0
+w -g NSBrowserColumnAnimationSpeedMultiplier -float 0
+w -g NSDocumentRevisionsWindowTransformAnimation -bool false
+w com.apple.finder DisableAllAnimations -bool true
+killall Dock Finder 2>/dev/null
+echo "terbaca: transparansi=$(defaults read com.apple.universalaccess reduceTransparency 2>/dev/null) gerak=$(defaults read com.apple.universalaccess reduceMotion 2>/dev/null) dock.launchanim=$(defaults read com.apple.dock launchanim 2>/dev/null) jendela=$(defaults read -g NSAutomaticWindowAnimationsEnabled 2>/dev/null)"

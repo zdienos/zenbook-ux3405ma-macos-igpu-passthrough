@@ -1,0 +1,115 @@
+===== A. protocol methods the plugin's classes do not respond to (protocol definitions of this macOS)
+NVMTLDevice                        required  473 (missing   0)  optional   79 (missing  17)
+      optional MTLDeviceSPI.tileSizeWithSparsePageSize:textureType:pixelFormat:sampleCount:
+      optional MTLDeviceSPI.newBufferWithBytesNoCopy:length:options:gpuAddress:deallocator:
+      optional MTLDeviceSPI.isSystemDefaultDevice
+      optional MTLDeviceSPI.mapShaderSampleBufferWithBuffer:capacity:size:
+      optional MTLDeviceSPI.newBufferWithBytes:length:options:gpuAddress:
+      optional MTLDeviceSPI.newBufferWithLength:options:gpuAddress:
+      optional MTLDeviceSPI.newIndirectArgumentEncoderWithArguments:
+      optional MTLDeviceSPI.newLibraryWithCIFiltersForComputePipeline:imageFilterFunctionInfo:error:
+      optional MTLDeviceSPI.newLibraryWithGraphs:functions:error:
+      optional MTLDeviceSPI.newLibraryWithGraphsSPI:functions:error:
+      optional MTLDeviceSPI.newRenderPipelineStateWithTileDescriptor:completionHandler:
+      optional MTLDeviceSPI.newRenderPipelineStateWithTileDescriptor:error:
+      ... 5 more optional
+NVMTLTexture                       required   47 (missing   0)  optional    3 (missing   2)
+      optional MTLTexture.tailSizeInBytes
+      optional MTLTexture.firstMipmapInTail
+NVMTLArgumentEncoder               required   26 (missing   5)  optional    0 (missing   0)
+      REQUIRED MTLArgumentEncoder.newArgumentEncoderForBufferAtIndex:
+      REQUIRED MTLArgumentEncoder.setIntersectionFunctionTable:atIndex:
+      REQUIRED MTLArgumentEncoder.setIntersectionFunctionTables:withRange:
+      REQUIRED MTLArgumentEncoder.setVisibleFunctionTable:atIndex:
+      REQUIRED MTLArgumentEncoder.setVisibleFunctionTables:withRange:
+NVMTLLibrary                       required   13 (missing   2)  optional    0 (missing   0)
+      REQUIRED MTLLibrary.newIntersectionFunctionWithDescriptor:completionHandler:
+      REQUIRED MTLLibrary.newIntersectionFunctionWithDescriptor:error:
+NVMTLRenderPipelineState           required   17 (missing   1)  optional    0 (missing   0)
+      REQUIRED MTLRenderPipelineState.newRenderPipelineStateWithAdditionalBinaryFunctions:error:
+NVMTLRenderCommandEncoder          required  132 (missing   8)  optional    0 (missing   0)
+      REQUIRED MTLRenderCommandEncoder.setTileSamplerStates:withRange:
+      REQUIRED MTLRenderCommandEncoder.executeCommandsInBuffer:indirectBuffer:indirectBufferOffset:
+      REQUIRED MTLRenderCommandEncoder.setTileBuffers:offsets:withRange:
+      REQUIRED MTLRenderCommandEncoder.setTileIntersectionFunctionTables:withBufferRange:
+      REQUIRED MTLRenderCommandEncoder.setTileSamplerStates:lodMinClamps:lodMaxClamps:withRange:
+      REQUIRED MTLRenderCommandEncoder.setTileTextures:withRange:
+      REQUIRED MTLRenderCommandEncoder.setTileVisibleFunctionTables:withBufferRange:
+      REQUIRED MTLRenderCommandEncoder.setVertexAmplificationCount:viewMappings:
+NVMTLComputePipelineState          required   12 (missing   1)  optional    0 (missing   0)
+      REQUIRED MTLComputePipelineState.newComputePipelineStateWithAdditionalBinaryFunctions:error:
+NVMTLIndirectCommand               required   18 (missing   3)  optional    0 (missing   0)
+      REQUIRED MTLIndirectRenderCommand.drawIndexedPatches:patchStart:patchCount:patchIndexBuffer:patchIndexBufferOffset:controlPointIndexBuffer:controlPointIndexBufferOffset:instanceCount:baseInstance:tessellationFactorBuffer:tessellationFactorBufferOffset:tessellationFactorBufferInstanceStride:
+      REQUIRED MTLIndirectRenderCommand.drawPatches:patchStart:patchCount:patchIndexBuffer:patchIndexBufferOffset:instanceCount:baseInstance:tessellationFactorBuffer:tessellationFactorBufferOffset:tessellationFactorBufferInstanceStride:
+      REQUIRED MTLIndirectComputeCommand.setImageblockWidth:height:
+NVMTLComputeCommandEncoder         required   42 (missing   3)  optional    0 (missing   0)
+      REQUIRED MTLComputeCommandEncoder.executeCommandsInBuffer:indirectBuffer:indirectBufferOffset:
+      REQUIRED MTLComputeCommandEncoder.setStageInRegion:
+      REQUIRED MTLComputeCommandEncoder.setStageInRegionWithIndirectBuffer:indirectBufferOffset:
+NVMTLBlitCommandEncoder            required   30 (missing   0)  optional    2 (missing   2)
+      optional MTLBlitCommandEncoder.getTextureAccessCounters:region:mipLevel:slice:resetCounters:countersBuffer:countersBufferOffset:
+      optional MTLBlitCommandEncoder.resetTextureAccessCounters:region:mipLevel:slice:
+A total: required 1133, missing 23; optional 84, missing 21
+===== B. reference: /System/Library/Extensions/AppleIntelKBLGraphicsMTLDriver.bundle/Contents/MacOS/AppleIntelKBLGraphicsMTLDriver
+reference classes: 36; plugin classes on Metal bases: MTLPointerType MTLIOAccelDevice
+MTLIGAccelDevice               (base MTLIOAccelDevice) vs NVMTLDevice           : overrides of the Metal base that ours leaves to the base: 61
+      computeFunctionKeyWithComputePipelineDescriptor:options:keySize:
+      currentPerformanceState
+      familyName
+      fragmentFunctionKeyWithRenderPipelineDescriptor:options:previousStateVariant:fragmentKeySize:
+      fragmentVariantWithCompilerOutput:pipelineStatisticsOutput:
+      freeComputeFunctionKey:keySize:
+      freeComputeLibraryKey:libraryKeySize:
+      freeFragmentFunctionKey:fragmentKeySize:
+      freeMeshFunctionKey:meshKeySize:
+      freeObjectFunctionKey:objectKeySize:
+      freeVertexFunctionKey:vertexKeySize:
+      freeVisibleFunctionKey:keySize:
+      getConstantSamplersBitmasks:uniqueIdentifiers:constantSamplerCount:forComputeVariant:
+      getConstantSamplersBitmasks:uniqueIdentifiers:constantSamplerCount:forVertexVariant:fragmentVariant:
+      getFragmentFunctionId:compilerOptions:compilerOptionsSize:
+      getMeshFunctionId:compilerOptions:compilerOptionsSize:
+      getObjectFunctionId:compilerOptions:compilerOptionsSize:
+      getVertexFunctionId:compilerOptions:compilerOptionsSize:
+      indirectArgumentBufferCapabilities
+      indirectArgumentBufferDecodingData
+      isASTCPixelFormatsSupported
+      isFramebufferReadSupported
+      isMagicMipmapSupported
+      libraryKeyWithComputePipelineDescriptor:options:keySize:
+      llvmVersion
+      maxPredicatedNestingDepth
+      meshFunctionKeyWithRenderPipelineDescriptor:options:nextStageVariant:meshKeySize:
+      minLinearTextureAlignmentForPixelFormat:
+      motionEstimatorCapabilities
+      newArgumentEncoderWithLayout:
+      newBinaryLibraryWithOptions:url:error:
+      newComputePipelineWithDescriptor:variant:
+      newIndirectArgumentBufferLayoutWithStructType:
+      newPerformanceStateAssertion:error:
+      newRasterizationRateMapWithDescriptor:
+      newRenderPipelineStateWithTileDescriptor:options:completionHandler:
+      newRenderPipelineStateWithTileDescriptor:options:reflection:error:
+      newRenderPipelineWithDescriptor:vertexVariant:fragmentVariant:
+      newTextureWithSurface:buffer:
+      objectFunctionKeyWithRenderPipelineDescriptor:options:nextStageVariant:objectKeySize:
+      pipelinePerformanceStatisticsWithComputeVariant:compileTimeOutput:
+      pipelinePerformanceStatisticsWithVertexVariant:fragmentVariant:vertexCompileTimeOutput:fragmentCompileTimeOutput:
+      productName
+      samplerReductionModeSupport
+      setIndirectArgumentBufferDecodingData:
+      sparseTexturesSupport
+      supportsCMPIndirectCommandBuffers
+      supportsCommandBufferJump
+      supportsGlobalVariableRelocation
+      supportsGlobalVariableRelocationCompute
+      supportsGlobalVariableRelocationRender
+      supportsMeshShaders
+      supportsPrimitiveType:
+      supportsProgrammableBlending
+      supportsPullModelInterpolation
+      supportsRasterizationRateMapWithLayerCount:
+      supportsTLS
+      targetDeviceInfo
+      vertexFunctionKeyWithRenderPipelineDescriptor:options:nextStageVariant:vertexKeySize:
+      vertexVariantWithCompilerOutput:pipelineStatisticsOutput:

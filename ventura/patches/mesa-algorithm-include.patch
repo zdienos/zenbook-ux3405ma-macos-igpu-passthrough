@@ -1,0 +1,14 @@
+VENTURA: brw_compile_fs.cpp uses std::min without including <algorithm>; the libc++ headers of the macOS 13 SDK
+(CLT 14.3) do not pull it in transitively as newer ones do. Apply with git apply in the Mesa tree.
+diff --git a/src/intel/compiler/brw/brw_compile_fs.cpp b/src/intel/compiler/brw/brw_compile_fs.cpp
+index 0fc6c1e..be6bcbb 100644
+--- a/src/intel/compiler/brw/brw_compile_fs.cpp
++++ b/src/intel/compiler/brw/brw_compile_fs.cpp
+@@ -3,6 +3,7 @@
+  * SPDX-License-Identifier: MIT
+  */
+ 
++#include <algorithm>   // VENTURA: std::min with the libc++ of the macOS 13 SDK
+ #include "brw_eu.h"
+ #include "brw_shader.h"
+ #include "brw_analysis.h"

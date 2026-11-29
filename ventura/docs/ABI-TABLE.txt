@@ -1,0 +1,114 @@
+Kernel ABI of the XeGfx kexts: macOS 15 (what the sources were written against) vs macOS 13.7.8 -- 2026-11-29
+
+SOURCES OF TRUTH
+  Apple Kernel Debug Kits, unpacked in the guest (not installed), sha256 checked against the release's SHA256SUM:
+    ~/kdk/24H32   KDK 15.8.1  IOAcceleratorFamily2 485.2     IOGraphicsFamily 599  IONDRVSupport 599  AGDC 8.1.10  IOSurface 372.5.2
+    ~/kdk/22H722  KDK 13.7.7  IOAcceleratorFamily2 475.40.6  IOGraphicsFamily 597  IONDRVSupport 597  AGDC 7.1.19  IOSurface 336.60.1
+  There is no KDK for 13.7.8 (22H730). The running 13.7.8 reports the SAME kext versions as the 13.7.7 KDK
+  (kmutil: IOAcceleratorFamily2 475.40.6, IOGraphicsFamily 597, IONDRVSupport 597, AGDC 7.1.19, IOSurface 336.60.1),
+  but the binaries of 13.7.8 itself were not disassembled (they exist only inside the kernel collection).
+  KDK kexts have symbol tables but no DWARF for IOAcceleratorFamily2, so member NAMES are not available.
+METHOD (scripts in metal-stack/phase2, logs in guest-logs/logs)
+  kabi.py    instance size = the immediate passed to OSMetaClass::OSMetaClass in each <Class>::MetaClass ctor;
+             vtable = every 8-byte slot of __ZTV<Class>, resolved through the relocation tables to a symbol
+  kfunc.py   every function of both builds, instructions normalized (addresses, rip displacements removed):
+             identical / same multiset of member displacements / different
+  validation the Sequoia numbers in upstream's headers are reproduced exactly from KDK 15.8.1 (24 of 24 sizes), and a
+             negative control (two vtable slots swapped, one inserted) is reported as MISMATCH (guest-logs/negctl.txt)
+
+1. INSTANCE SIZES hardcoded in kexts/XeGfxAccel/accel/{iofam,re}/*.h  (abi-table.log section 1)
+   name                         source(15)  measured 15.8.1  measured 13.7.7   confidence
+   IOAccel2DContext2            0x1100      0x1100           0x1100            measured
+   IOAccelCLContext2            0x10e8      0x10e8           0x10e8            measured
+   IOAccelContext2              0x10a8      0x10a8           0x10a8            measured
+   IOAccelDisplayMachine        0x178       0x178            0x178             measured
+   IOAccelDisplayPipe           0x318       0x318            0x318             measured
+   IOAccelEventMachine2         0xf0        0xf0             0xf0              measured
+   IOAccelEventMachineFast2     0xd30       0xd30            0xd30             measured
+   IOAccelGLContext2            0x1238      0x1238           0x1238            measured
+   IOAccelLegacyDisplayMachine  0x1f8       0x1f8            0x1f8             measured
+   IOAccelLegacyDisplayPipe     0x380       0x380            0x380             measured
+   IOAccelLegacySurface         0x13b0      0x13b0           0x13b0            measured
+   IOAccelMemory                0xb0        0xb0             0xb0              measured
+   IOAccelMemoryMap             0x118       0x118            0x118             measured
+   IOAccelResource2             0x180       0x180            0x180             measured
+   IOAccelShared2               0x138       0x138            0x138             measured
+   IOAccelSubmitter2            0x568       0x568            0x568             measured
+   IOAccelSurface               0x1338      0x1338           0x1338            measured
+   IOAccelSysMemory             0x198       0x198            0x198             measured
+   IOAccelTask                  0x258       0x258            0x258             measured
+   IOAccelVidMemory             0x110       0x110            0x110             measured
+   IOAccelVideoContext2         0x10e8      0x10e8           0x10e8            measured
+   IOAccelDevice2               0x188       0x188            0x188             measured
+   IOAccelSharedUserClient2     0x168       0x168            0x168             measured
+   IOGraphicsAccelerator2       0xdd8       0xdd8            0xdd8             measured
+   AppleGraphicsDeviceControl   0x110       0x110            0x110             measured (static_assert in the AGDC header)
+   SUMMARY: 25 same, 0 different, 0 unresolved
+
+2. VTABLES
+   a. Apple's classes, 15.8.1 vs 13.7.7, slot by slot (the four enum-typed parameters counted as equal to unsigned int):
+        IOAcceleratorFamily2   64 classes: 62 identical (count and order), 2 different:
+                               IOAccelFenceMachine (size 0x90 vs 0x88), IOAccelMTLEvent2 (size 0x290 vs 0x288, one
+                               method gained an argument). Neither is a base class of, nor referenced by, our kexts.
+        IOGraphicsFamily       28 of 28 identical        IONDRVSupport  4 of 4 identical        AGDC  3 of 3 identical
+        kernel                 IOService 266, IOUserClient 300, IORegistryEntry 127 slots: identical.
+                               IODTNVRAM differs from slot 269 on (15 inserted getVarDict); our kexts call only sync(),
+                               slot 267 in both.
+        IOSurface.kext         differs (IOSurface 0x3d8 vs 0x4a0, ...): our kexts only CALL exported IOSurface functions
+                               (getMemoryDescriptor, getSurfaceID, IOSurfaceRoot::lookupSurface), no layout dependence.
+   b. our 13-built kexts against the 13.7.7 base classes (kabi.py check; same result against 15.8.1):
+        XeGfxAccel 0.9 and 0.9.6  16 classes on IOGraphicsAccelerator2 (350 slots), IOAccel{Resource2 79, SysMemory 66,
+                                  VidMemory 69, LegacySurface 334, LegacyDisplayPipe 318, GLContext2 373, 2DContext2 368,
+                                  CLContext2 366, VideoContext2 366, EventMachineFast2 95, LegacyDisplayMachine 298,
+                                  Task 51, MemoryMap 57}, IOService, IOUserClient: every inherited slot names the same
+                                  Apple symbol at the same index, every override sits on a slot of the same method
+        XeGfxAGDC                 XeGfxDeviceControl : AppleGraphicsDeviceControl (276), loader : IOService      OK
+        XeGfxIntelFB 0.9.7 / 0.10.8-lab   XeGfxIntelFramebuffer : IONDRVFramebuffer (394), XeGfxBacklight :
+                                  IODisplayParameterHandler (280)                                                OK
+        NMIntelFB                 : IOFramebuffer (350)                                                            OK
+        XgFbMove 1.2.1            no Apple base class beyond the KPI                                              OK
+      SUMMARY: 21 subclass/base pairs checked (23 with the lab framebuffer build), 0 mismatches.
+   c. symbol NAMES: 7 methods are exported by 13 with enum-typed parameters (..E9eLockTypej..) where 15 has unsigned int.
+      Same slots, only the mangled name differs -> patches/wtl-ventura-kext.patch (-DNM_IOFAM_ENUM_PARAMS). This is the
+      ONLY source change the kernel ABI comparison required.
+
+3. RAW MEMBER OFFSETS read by kexts/XeGfxAccel/accel/nvrm-accel.cpp (74 source lines; samwu's patches add none; XeGfxAGDC,
+   XeGfxIntelFB, NMIntelFB, XgFbMove have none)            evidence: offsets.log, offsets2.log, cache-obj.log
+   object                    offset(s)                 meaning in our source        Apple methods touching it 15 / 13     verdict
+   IOAccelResource2          +0x14                     type byte (0xc0 = surface)   36 / 36, same methods               confirmed
+   IOAccelResource2          +0x88                     backing memory object        32 / 32                             confirmed
+   IOAccelResource2          +0xb0 +0xb2 +0xb8 +0xc0   width, height, pitch, ...    7/7 6/6 4/4 5/5                     confirmed
+   IOAccelResource2          +0xe0                     "cache" object pointer       29 / 29                             confirmed
+   IOAccelResource2          +0xc                      flags                        48 / 48 (one method differs in count) likely
+   IOAccelResource2          +0x30                     per-plane valid words        37 / 36 (zero_vidmem no longer uses it) likely
+   [+0xe0] object            +0x10                     IOSurface                    12 / 12 load sites, incl. setPurgeableIOSurface confirmed
+   [+0xe0] object            +0x20                     owning context               none found in either build          UNRESOLVED
+   IOAccelMemory (Sys/Vid)   +0x40 +0xc8               length wanted, physical addr 17/17 7/7                           confirmed
+   IOAccelMemoryMap          +0x80                     alignment                    1 / 1                               confirmed
+   IOAccelDisplayPipe        +0x98 +0x282 +0x298       framebuffer, wsaaDefer, active 14/14 4/4 13/13                   confirmed
+   IOAccelDisplayMachine     +0x108 +0x10c             pipe count, nest count       30/30 4/4                           confirmed
+   IOAccelDisplayMachine     +0x88 + 8*i               pipe array                   32 / 32 (one method differs in count) likely
+   IOGraphicsAccelerator2    +0x88 +0x90               family lock, busy count      29/29 21/21                         confirmed
+   IOGraphicsAccelerator2    +0xcb0 (= config+0x28)    framebuffer count            1 / 1                               confirmed
+   IOGraphicsAccelerator2    +0xc78                    accelerator flags            29 / 29 (one method differs in count) likely
+   IOAccelConfig block       +0x00 .. +0x64 (15 fields written by populateAccelConfig)
+                                                       both builds: start() passes this+0xc88 through vtable slot 310 right
+                                                       after initializeConfigStructure(), which writes the same defaults to
+                                                       the same offsets; each of the 23 fields +0x00..+0x6c is touched by
+                                                       the same set of methods in both builds                           confirmed
+   hardware                  BAR0 + 0x800000           GGTT inside the GPU's MMIO   not a macOS structure               n/a
+   SUMMARY (distinct object/offset items, the config block counted once): 21 same on good evidence (17 "confirmed" +
+   4 "likely": same methods, a count differs in one of them), 0 different, 1 UNRESOLVED ([+0xe0]+0x20: the code reads
+   it only to compare/log the context that owns a cached surface; no Apple method was found that documents it).
+   "confirmed" means: the same Apple methods read/write that displacement the same number of times in both builds.
+   It does not prove what the member MEANS; it shows the two builds treat it alike, which is what our code relies on.
+   Whole-kext picture: of 2879 functions present in both IOAcceleratorFamily2 builds, 2008 are instruction-identical,
+   689 touch exactly the same member offsets, 182 differ.
+
+4. NOT COVERED BY THIS TABLE
+   - behaviour (as opposed to layout) of the 182 differing family functions, of AppleGraphicsDeviceControl 7.1.19
+     (29 of 32 class methods identical or same-offset vs 8.1.10) and of IOFramebuffer/IONDRVFramebuffer (308 of 334 /
+     116 of 131): unknown until it runs on the GPU
+   - the AGDC "K5" command numbers and timing structure (nvrm-agdc-k5.h) are what macOS 15's display stack sends;
+     whether 13's IOPresentment/WindowServer sends the same is not established
+   - 13.7.8's own binaries (see top)

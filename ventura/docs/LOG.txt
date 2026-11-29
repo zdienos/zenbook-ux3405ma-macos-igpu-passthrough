@@ -1,0 +1,397 @@
+XeGfx / WTLIntelGfx v0.0.48 Metal stack rebuilt for macOS 13 (Ventura) -- build notes, 2026-11-29
+
+Where: Ventura VM (macOS 13.7.8 22H730, QEMU, no GPU), user macuser. Nothing on the host was changed outside this
+folder. No kext was installed, no kernel collection or boot setting of the guest was touched. Nothing touches
+physical firmware.
+
+LAYOUT OF THIS FOLDER
+  metal-stack/          the adapted pipeline, identical to ~/metal-stack in the guest (run from there, not /Volumes/PKG)
+    common.sh 0-prereqs.sh 1-fetch.sh 2-userland.sh 3-plugin.sh     samwu's scripts, edited (see "edits" below)
+    2b-mesa-continue.sh   helper: continue the Mesa build with -k 0 (used once to find all compile errors)
+    4-kexts.sh            samwu's 4-kexts.sh for the 13 SDK, build only
+    4b-samwu-kexts.sh     build halves of samwu's 7-xeflip.sh + 8-xeintelfb.sh for 13, build only
+    6-samwu-patches.sh    build halves of samwu's 10-mesa-hostptr.sh + 9-wsmark-plugin.sh for 13
+    7-install-test.sh     userland install into /Library/GPUBundles + the dlopen milestone test
+    8-extra-tests.sh      futex test, Objective-C class realization, ANV through the noop drm-shim
+    tests/                sources of those tests + kext-symbols.sh, iofam-names-probe.sh, patch-order-probe.sh,
+                          iofam-sizes.sh (could not run, see its header)
+    xeflip/ xemesa/ xeintelfb/   samwu's patches, unmodified copies
+  patches/              the fixes that were needed for 13 (each starts with a comment saying why)
+    mesa-futex-ulock.patch        futex fallback below macOS 14.4 on __ulock_wait/__ulock_wake
+    mesa-algorithm-include.patch  #include <algorithm> in brw_compile_fs.cpp (older libc++ of the 13 SDK)
+    wtl-ventura.patch             plugin: deployment target from XEGFX_MINOS, nvmtl_sdk_compat.h (macOS 14/15 Metal
+                                  names the 13 SDK lacks), two mesh-descriptor properties read only when present
+    wtl-ventura-kext.patch        XeGfxAccel: four IOAcceleratorFamily2 parameter types as enums (-DNM_IOFAM_ENUM_PARAMS)
+    nvmtl_sdk_compat.h futex-apple-block.c   the sources those patches are generated from
+    make-futex-patch.sh make-wtl-patch.sh make-wtl-kext-patch.sh   regenerate the patches in the guest
+    superseded/wtl-plugin-minos.patch   first attempt, replaced by wtl-ventura.patch
+  orig-pipeline/        samwu's scripts as they were, for diffing against metal-stack/
+  guest-logs/logs/      every step's log from the guest (first-pass/ = the first, interactive pass)
+
+EDITS TO SAMWU'S SCRIPTS (diff -u orig-pipeline/X metal-stack/X)
+  common.sh      MacPorts pkg 2.12.7-13-Ventura; SDK pick MacOSX13.3.sdk; MIN=13.0 for every target build
+  0-prereqs.sh   "sudo -v" -> "sudo -n true" (no tty over SSH); the Ventura MacPorts pkg is signed
+                 "Developer ID Installer: Joshua Root (QTA3A3B7F3)" (MacPorts release manager, notarized), accepted
+  2-userland.sh  libdrm 11.0 -> 13.0, Mesa 14.4 -> 13.0, two more Mesa patches from patches/
+  3-plugin.sh    applies wtl-ventura.patch, XEGFX_MINOS=13.0, MACOSX_DEPLOYMENT_TARGET=13.0 for cargo
+  The no_xegfx checks stay (they pass: no XeGfx, no FbRelocate in the VM).
+
+WHAT WAS RUN, IN ORDER (guest)
+  softwareupdate -i "Command Line Tools for Xcode-14.3"      clang 14.0.3, MacOSX13.3.sdk (newest CLT offered to 13)
+  bash 0-prereqs.sh     MacPorts 2.12.7, llvm-20/clang-20 20.1.8 as binary archives (darwin_22 x86_64 archives exist,
+                        nothing big compiled), meson 1.12.1, ninja, glslang, cmake, python 3.14; venv; SPIRV-LLVM-
+                        Translator v20.1.19 -> ~/.local/nvgfx-llvm (67 s); rustup stable (cargo 1.100.1)
+  bash 1-fetch.sh       WTLIntelGfx 972d75a (v0.0.48), libdrm b97cbde, Mesa bffd919, Vulkan-Headers v1.4.328, OGKM 615.78.08
+  bash 2-userland.sh    libdrm ok; host mesa_clc ok; Mesa stopped at brw_compile_fs.cpp (std::min) -> patch -> ok
+  bash 3-plugin.sh      first compile against the 13 SDK: 80 errors, all missing macOS 14/15 Metal declarations
+                        -> wtl-ventura.patch -> ok; translator (cargo) ok
+  bash 7-install-test.sh   stock build: 4 of 4 dlopen ok, no crash report
+  bash 6-samwu-patches.sh  hostptr Mesa + wtl-worktree + 7 plugin patches: apply clean, build ok
+  bash 7-install-test.sh   samwu build: 4 of 4 dlopen ok, no crash report   (this is what is installed now)
+  bash 8-extra-tests.sh    futex ok; 67 plugin classes realized; ANV device + compute pipeline ok for mtl/7d55/7dd5/arl/tgl
+  bash 4-kexts.sh          all four kexts compile and link against the 13 SDK; 7 XeGfxAccel symbols not exported by
+                           Ventura under the macOS 15 names -> wtl-ventura-kext.patch -> 0 unresolved
+  bash 4b-samwu-kexts.sh   XeGfxAccel 0.9.6 (xeflip...), XeGfxAGDC (worktree), XeGfxIntelFB 0.9.7 (bootvram): ok, 0 unresolved
+  then the whole chain once more from reset trees (2,3,7,4,6,7,8,4b) to check the scripts as written.
+
+TO REMOVE THE TEST INSTALL FROM THE GUEST
+  sudo rm -rf /Library/GPUBundles/nvmtl /Library/GPUBundles/NVMTLDriver.bundle
+
+================================================================================================================
+PHASE 2 -- kernel side without a GPU, 2026-11-29 (guest clock 08:30 - 09:05)
+Scripts: metal-stack/phase2/ (identical to ~/metal-stack/phase2 in the guest). Logs: guest-logs/logs/.
+Results: ABI-TABLE.txt (sizes, vtables, raw offsets) and SESSION-PLAN.txt (draft, nothing run).
+Nothing on the host changed outside this folder except ventura.qcow2 gaining the internal snapshot "pra-kext"
+(asked for) and the VM being shut down and started once. Nothing touches physical firmware.
+
+NEW IN THE GUEST (none of it installed into the system)
+  ~/kdk/22H722, ~/kdk/24H32   Apple KDKs 13.7.7 and 15.8.1 from dortania/KdkSupportPkg, pkgutil --expand-full only (6.9 GB)
+  ~/sdk15                     macOS 15 SDK component of CLT 16.4 from Apple's public software-update CDN, expanded only
+                              (700 MB); used to check header values, the active CLT is still 14.3
+  ~/kabi                      measurements (json), ~/src/ventura-tests/{air,auxtest,nameprobe}
+  ~/src/XeGfx-build/kexts/XeGfx13, kexts-lab13, tools13   built kexts and tools (see SESSION-PLAN.txt)
+  /Library/GPUBundles/NVMTLDriver.bundle/Contents/MacOS/air-runtime   libLLVM 20 + 9 MacPorts libraries (179 MB), all minos 13.0
+  the first run of kdk-fetch.sh unpacked the wrong pkg component for 24H32 and deleted the download; fixed, fetched again.
+
+WHAT WAS RUN
+  phase2/kdk-fetch.sh        both KDKs; sha256 compared with the release's SHA256SUM file; signed "Apple Software"
+  phase2/abi-table.sh        kabi.py over IOAcceleratorFamily2, IOGraphicsFamily, IONDRVSupport, AGDC, IOSurface, kernel of
+                             both KDKs + our kexts -> abi-table.log   (negative control: guest-logs/negctl.txt)
+  phase2/offsets.sh, offsets2.py, cache-obj.py, fdiff.py, kfunc-other.sh   raw offsets -> offsets*.log, cache-obj.log
+  phase2/sdk-check.sh        nvmtl_sdk_compat.h values against the real 15 SDK: every static assert holds (sdk-check.log)
+  phase2/proto-check.m       plugin vs this macOS's Metal protocols and Apple's KBL driver -> proto-check.log
+  phase2/air-test.sh         air-runtime into the bundle; 17 system metallibs offline -> air-test.log
+  phase2/xgcompat/build.sh   XgCompat13.kext + XeGfx.kext (prebuilt 0.0.48, Info.plist gains the dependency)
+  phase2/lab-kexts.sh        XeGfxIntelFB 0.10.8-lab and XgFbMove 1.2.1 for 13 from copies of the lab's sources
+  phase2/tools13.sh          mtlprobe, xgprobe, dispmode, fps-gaps, wscap for 13
+  phase2/kc-linktest.sh      kmutil create of a throw-away aux collection FILE with the six kexts: exit 0; control
+                             (prebuilt XeGfx alone) fails on _PE_parse_boot_arg_str as it must -> kc-linktest.log
+  phase2/oc-read.sh          read-only look at the OpenCore config of the Ventura image -> oc-read.log
+  phase2/kext-install.sh     WRITTEN, NOT RUN: the install into /Library/Extensions + AuxiliaryKernelExtensions.kc was
+                             left as a manual step. Snapshot pra-kext was taken before the
+                             attempt (guest shut down cleanly, restarted, boots normally; nothing installed).
+
+FINDINGS IN ONE LINE EACH
+  kernel ABI     all 25 class sizes, all vtables our kexts derive from, and 21 of 22 raw offset items are the same on
+                 13.7.7 as on 15.8.1; 1 offset unresolved; the only source change needed is wtl-ventura-kext.patch
+  XeGfx.kext     the prebuilt 0.0.48 binary needs one symbol 13 does not export (PE_parse_boot_arg_str) -> XgCompat13.kext.
+                 It was NOT rebuilt from source: that needs sparse clones of linux, freebsd (LinuxKPI), drm-kmod c16de0f,
+                 linux-firmware and WTLKcAbi, and upstream pins only drm-kmod's revision. The clean fix is one line in
+                 shim/src/fbsd/xg_kern.c (use a symbol both kernels export); the shim avoids an unreproducible rebuild.
+  compat header  all values guessed in phase 1 are right (checked against MacOSX15.sdk)
+  AIR            in-process reader works on 13; CoreDisplay 4/4, SkyLight 54/54, QuartzCore 125/128 functions translate
+                 through the plain path (3 need the constant-sampler path); 618 functions of CoreImage/MPS/CoreUI are
+                 library ("visible") functions my test cannot drive (no stage), their AIR text was produced
+  air-opt        not available for 13
+
+================================================================================================================
+PHASE 3 -- session files prepared, NOTHING of the session path run, 2026-11-29 (host 09:05 - 09:12)
+No sudo on the host, no VFIO/session command, nothing created or changed under /home/USER/VMs/macos (read only).
+The kext install was not attempted again.
+  /home/USER/VMs/ventura/igpu-ventura.sh            generated from lab/igpu-lab.sh by build-notes/make-igpu-ventura.py
+                                                   (every change is one asserted text replacement); modes preflight,
+                                                   init, first (new), session, nodriver, run, restore
+  /home/USER/VMs/ventura/update-oc-ventura.sh       builds the two images below with qemu-img + mtools (no sudo), RUN once
+  /home/USER/VMs/ventura/OpenCore-ventura-pt.qcow2, OpenCore-ventura-pt-noauto.qcow2
+  /home/USER/VMs/ventura/guest/                     guest-side scripts (lab copies; guest-test.sh and autostart.sh gain the
+                                                   XgCompat13 load; first-step.sh and install-session-files.sh are new)
+  /home/USER/VMs/ventura/guest.env, .state/, logs/  created by `igpu-ventura.sh init` (run; touches no disk)
+  guest: ~/ventura-session-stage/                  the same guest/ folder, staged only; install-session-files.sh NOT run
+  build-notes/igpu-ventura-vs-lab.txt              diff -u and side-by-side; build-notes/bash-n.txt; FIRST-SESSION.txt
+Ran: update-oc-ventura.sh (reads the window image with qemu-img -U), igpu-ventura.sh init, igpu-ventura.sh preflight
+(read-only; all [ok] except "a macOS VM is running" = the Ventura window VM), bash -n on 23 scripts. shellcheck is not
+installed on the host (nothing was installed).
+
+================================================================================================================
+PHASE 4 -- the stage-4 panic of the first session (logs/20261129-130113), cause and fix, 2026-11-29
+No sudo/VFIO/session on the host; nothing under /home/USER/VMs/macos touched (read only, no git there). The fix is
+BUILT and link-tested in the guest; it is NOT installed (kext install stays with the user).
+
+WHAT THE LOGS SAY
+  Up to the panic the Ventura serial.log is the same as a good Sequoia session (lab/logs/20261128-211807), line for line:
+  "stage 4 boot framebuffer move: status 0, surf 0x80000000 -> 0x0, size 0x13c6800, pages 5063", "stolen memory base
+  0x0, size 0x0", "display left alone", "Skipping GT1", "stolen allocator starts at 0x13d0000", GuC 70.53.0. So the
+  stolen-memory and framebuffer-move lines are NORMAL. Sequoia then prints "GUC: submission enabled"; Ventura panics.
+  One cosmetic difference: "stolen base 0xjx size ju MiB" -- the 13 kernel's printf has no %j (xnu-8796 printf.c; added
+  in xnu-11417). XeGfx has 10 such format strings that go through the kernel's printf; one also has a %s after the %j
+  (this line; its shifted argument was 0 here). Harmless so far, noted.
+  Panic: page fault type 14, error code 2 (write, page not present) at XeGfx _ct_write+0x4f = "movl %ecx,(%r9,%rax,4)"
+  with rax=0: the first word of the first CT message into ctb->cmds. r9 = cmds = 0xffffffcbe5f77000 = CR2; rbx = desc =
+  0xffffffcbe5f76000 (read fine three instructions earlier). So page 0 of the CT blob's vmap is mapped, page 1 is not.
+  The panic line ends "PL: 1, VF: 5": preemption level 1 (XeGfx holds an lck_spin) and vm_fault() returned 5 =
+  KERN_FAILURE.
+CAUSE (mechanism proven from the panic line + XNU source; the page pattern is inferred)
+  xnu-8796.141.3 (= this kernel) and xnu-11417 sources fetched to ~/xnu-src; guest-logs/logs/xnu-evidence.log.
+  - vm_fault() returns KERN_FAILURE at once when get_preemption_level() != 0 (vm_fault.c:4178) -> a page of a kernel
+    mapping that is not yet in the page tables cannot be touched under a spinlock.
+  - IOMemoryDescriptor::populateDevicePager() enters ONE page per physical segment of a new kernel mapping (one
+    vm_fault(trunc_page(address)) per loop iteration). Identical in both XNU versions.
+  - a descriptor with exactly one range is a contiguous device pager (pagerContig = (1 == _rangesCount)); its single
+    fault block-maps the whole range (vm_fault.c pmap_map_block_addr). Several ranges: no block mapping.
+  - XeGfx's vmap (shim xg_vm_vmap_pa) merges adjacent pages into ranges, so: all pages adjacent -> 1 range -> all
+    mapped; no two adjacent -> every page is its own segment -> all pre-faulted; MIXED (some range longer than a page,
+    more than one range) -> the later pages of the long range are left for a fault. The CT blob's page 1 was such a
+    page and its first touch is _ct_write under the CT spinlock.
+  - why not on Sequoia: same code, so the difference must be which physical pages successive single-page
+    IOBufferMemoryDescriptor allocations return (allocator order differs between 13 and 15). NOT measured directly.
+    The bug is latent in XeGfx's shim on both systems. XeGfx's own "vmap selftest" cannot see it: it maps 2 adjacent
+    pages (one range, block-mapped) and touches them without a lock.
+FIX (smallest that the evidence supports; XeGfx is still not rebuilt from source)
+  phase2/xgcompat/xgcompat.cpp -> XgCompat13 1.1.0: exports a wrapper for IOMemoryDescriptor::createMappingInTask that
+    calls the kernel's method and then, for a kernel mapping of a multi-segment physical descriptor, touches every
+    page once in thread context (lock or $0). Counts and logs pages the kernel had not entered (pmap_find_phys).
+    sysctls: debug.xgcompat13_prefault (off switch), debug.xgcompat13_stats, debug.xgcompat13_selftest (builds the
+    mixed case on purpose and shows which pages IOKit enters, without and with the wrapper; cannot panic).
+  phase4/patch-import.py: in a copy of the prebuilt XeGfx binary the import name
+    __ZN18IOMemoryDescriptor19createMappingInTaskEP4taskyjyy becomes __ZN18XgCompat13MemDescr19createMappingInTaskEP4taskyjyy
+    (16 bytes in the symbol string table; cmp -l against the unsigned prebuilt binary: 16 differing bytes, no code).
+  phase4/build-compat11.sh: builds both into ~/src/XeGfx-build/kexts/XeGfx13-v11 and links the six kexts into a
+    throw-away collection file: kmutil exit 0. Control (patched XeGfx + XgCompat13 1.0.0): "Failed to bind
+    '__ZN18XgCompat13MemDescr19createMappingInTask...'" as it must. Installed collection unchanged (compat 1.0.0).
+  phase2/kext-install.sh now takes the XgCompat13/XeGfx pair from kexts/XeGfx13-v11 when it exists (XG13= overrides).
+  guest/first-step.sh: baseline refuses compat 1.0.0 / an unredirected XeGfx; compat runs the self-test; every stage
+    prints the wrapper's counters and mapping lines BEFORE the stage (those lines reach the host even if the stage
+    panics) and after.
+  igpu-ventura.sh: unchanged by me. The panic watcher added by hand is now also in build-notes/make-igpu-ventura.py
+    (the generator reproduces the current script byte for byte; copy kept as a dated backup).
+NOT TESTED: the wrapper has never run (loading it needs the install). The window VM boots with the six kexts
+  installed (XeGfxIntelFB 0.10.8 and XeGfxAGDC load there; checked 29 Nov after the host reboot).
+
+================================================================================================================
+PHASE 5 -- XgCompat13 1.1.0's touch did nothing; 1.2.0 built, 2026-11-29
+Session 3 (logs/20261129-132514): self-test "1 0 1 | wrapper: 1 0 1". The first triple confirms the phase-4 diagnosis on
+this kernel. Why the wrapper changed nothing -- PROVEN from the installed binary (guest-logs/logs/why-touch-failed.log):
+the wrapper contains exactly one lock-prefixed instruction, "lock orl $0x0,(%rsp)". __sync_fetch_and_or(page, 0) is an
+idempotent atomic operation; the compiler replaced it by a fence on the stack plus a load whose result was unused and
+removed. No instruction accessed the page; "pages-touched=3" was only the counter. (The data check passed because its
+writes ran in thread context, where the lazy fault is allowed.)
+Rejected idea: splitting the ranges into single pages. IOGeneralMemoryDescriptor::getPhysicalSegment (xnu-8796) merges
+adjacent ranges ("lets find the last contiguous range ... length += newLen"), so populateDevicePager still sees one
+segment and still enters only its first page.
+1.2.0 (phase2/xgcompat/xgcompat.cpp; the 1.1.0 source is kept as phase5/xgcompat-1.1.0.cpp.old):
+  touch = inline asm "lock; orb $0,(%reg)" (read-only mappings: "movb (%reg),%reg"); then pmap_find_phys on every page;
+  if any page is still out: IOMemoryMap::wireRange(kIODirectionOutIn) = vm_map_wire_kernel, then wireRange(0) = unwire.
+  self-test now 3+1+5 pages: kernel / touch alone / wrapper, data check on all 9 pages, and a write to all 9 pages with
+  an IOSimpleLock held when (and only when) all 9 are reported entered. debug.xgcompat13_selftest_wire tests the
+  wireRange path alone.
+phase5/build-compat12.sh -> ~/src/XeGfx-build/kexts/XeGfx13-v12: the build FAILS unless the disassembly contains
+  "lock / orb $0x0,(%r..)" and no stack fence (found: 2 real touches, 0 fences). Link test of the six kexts: kmutil exit
+  0 (wireRange binds); control with compat 1.0.0 fails to bind as it must. Installed collection unchanged (1.1.0).
+phase2/kext-install.sh picks XeGfx13-v12 first. guest/first-step.sh: baseline refuses 1.0.x and 1.1.x; compat prints the
+  whole self-test line and requires PASS, nine 1s for the wrapper, data 9/9 and the under-lock write.
+NOT TESTED: 1.2.0 has never been loaded. There is no way to run new kernel code in the guest without putting the kext
+  into the auxiliary collection, which is the user's step. Whether a touch-induced fault leaves a page-table entry that
+  pmap_find_phys sees is what XNU's vm_fault should do, but it is not observed yet; the wireRange fallback is there for
+  that case and is equally unobserved.
+
+================================================================================================================
+PHASE 6 -- review of session 4 (first mode, all 14 steps ok) and preparation of `session` mode, 2026-11-29
+Nothing of the session path was run by me; no host sudo/VFIO; /home/USER/VMs/macos read only.
+SESSION 4 LOGS (logs/20261129-135450) against the good Sequoia session lab/logs/20261128-211807
+  - the six "xegfx: ioctl ... -> errno 22/19/2/1/19/19" lines, "TSENS raw=0x00000000 outside 1..125 C -- not publishing",
+    "display machine framebuffer count ... = 0": IDENTICAL in the Sequoia session (same ioctls, same counts). Normal.
+  - "stolen base 0xjx size ju MiB": the %j cosmetic difference (13's kernel printf); nothing else of that kind seen.
+  - XgCompat13: 16 mappings logged with un-entered pages (up to "821 segments, 1270 not entered"), none "STILL not
+    entered"; the GuC lines follow ("submission enabled", "SLPC enabled", "RC enabled", "Initialized i915 1.6.0").
+  - WindowServer on 13 loads the plugin when NMXAccel appears and answers "not allow-listed: no device for WindowServer
+    (cannot read nvmtl-allow.txt)": expected in first mode, the file does not exist until guest-desktop-on.sh writes it.
+  - user apps opened IOAccelDevice2/IOAccelSharedUserClient2 clients on NMXAccel after login without trouble.
+  - NOT normal: at the end (power key) all four SSH fetches failed with "Connection timed out during banner exchange"
+    and the guest was shut down by system_powerdown (serial: "System shutdown initiated by: shutdown<-sessionlogoutd").
+    That is why guest-diagnostic-reports.tar is EMPTY (0 bytes, not a broken tar), guest-first-steps.log is empty and
+    first-akhir-summary.log holds only the ssh error. Cause not established (pmset sleep is 0; SSH worked 5 minutes
+    earlier). The old Kernel-2026-11-29-130842.panic in the summary is session 2's stage-4 panic.
+CHANGES
+  igpu-ventura.sh (through make-igpu-ventura.py, in sync; previous copy build-notes/igpu-ventura.sh.before-phase6):
+    FIRST_STEPS gains `gpupass`; the panic watcher now runs in every session mode, not only first; at the end of a
+    session the host first waits for SSH (6 tries, nudging the guest with a shift key through the monitor) before
+    fetching logs, and skips SSH entirely when serial.log shows a panic.
+  guest/first-step.sh: new step gpupass (the plugin's own GPU-pass probe: CoreDisplay's system metallib -> the three
+    pipelines WindowServer uses, inside mtlprobe, empty translation cache).
+  guest/guest-test.sh (what `session` runs): refuses XgCompat13 < 1.2.0 or an unredirected XeGfx, runs the self-test
+    and stops unless PASS; sets DisplayResolutionEnabled once (HiDPI modes); sudo rm of /tmp/nvmtl.log; runs gpupass
+    after mtlprobe and prints "mtlprobe exit 0" only when gpupass passed too (that line is the host's gate for
+    guest-desktop-on.sh).
+  guest/guest-desktop-on.sh: one block at the end: after the WindowServer restart it reads the new WindowServer's
+    plugin lines and the accelerator's frame counter and ends with "== desktop-on SELESAI == WindowServer di GPU:
+    ya / TIDAK (reason) / BELUM JELAS; pid old -> new; daftar izin: ...". Everything else is the lab's script.
+  build-notes/guest-vs-lab.txt: diff of every guest-side script against the lab's.
+TESTED IN THE WINDOW VM (no GPU): all guest scripts parse with bash 3.2; the new guard + self-test fragment of
+  guest-test.sh runs (PASS line as in the session); `first-step.sh gpupass` fails cleanly without an accelerator and
+  removes its flag file; preflight ok. The VM was shut down afterwards.
+WALK OF `session` ON VENTURA (read, not run): OpenCore-ventura-pt.qcow2 (no -igpunoauto) -> SSH up -> load_guest: no
+  /var/run/igpu-lab-auto (LaunchDaemon not installed, autostart-off present) -> 5 polls (~15-45 s) -> pushes
+  guest-desktop-on.sh, autostart.sh (inert) and gfx -> guest-test.sh over SSH (limit 300 s) -> if "mtlprobe exit 0":
+  guest-desktop-on.sh (limit 120 s). Paths and tools it uses exist in the guest (install-session-files.sh status: all
+  present); its sysctls come from the kexts that session 4 loaded. A restart from inside macOS reloads the same way.
+
+==================================================================================================================
+PHASE 7 (29 Nov, after session 5 = first `session`, logs/20261129-141158): translator sampler gap, CPU fallback,
+WindowServer log. Nothing here touches physical firmware. No kext was built or installed.
+CRASH A -- THE VENTURA SAMPLER FORM (measured: AIR text of QuartzCore's fixed_frag_lph_cph, Apple metal 31001.723)
+  A constexpr sampler that a shader may or may not use is an OBJECT in 13's AIR:
+    @_ZL14unused_sampler = internal unnamed_addr constant %"struct.metal::sampler" { ptr addrspace(2) @__air_sampler_state }
+    %37 = alloca ptr addrspace(2) ; store ptr addrspace(2) %34, ptr %37 ; %227 = bitcast ptr %37 to ptr
+    %228 = select i1 %144, ptr @_ZL14unused_sampler, ptr %227
+    %229 = getelementptr inbounds %"struct.metal::sampler", ptr %228, i64 0, i32 0
+    %230 = load ptr addrspace(2), ptr %229
+  macOS 15's compiler emits the handle directly (select i1 %c, ptr addrspace(2) @__air_sampler_state, ptr addrspace(2) %34),
+  and that is the only form the translator knew ("unsupported global initializer Struct([... @__air_sampler_state])").
+  Handling: a text canonicalisation pass in the translator wrapper (patches/ventura_sampler.rs -> wrapper/src/
+  ventura_sampler.rs, `canon`), applied at all 10 entry points before metal2vulkan sees the module. Per function it
+  resolves the one-field sampler object pointers (global / alloca slot / bitcast / select of those) back to handle
+  values, rewrites the load as a select of handles, and drops the then-dead global, alloca, store, bitcast, gep. It
+  changes nothing unless the module holds a `constant %"struct.metal::sampler" {` global; a function it cannot resolve
+  is left as it was and the global it still uses is kept (the translator then refuses as before -- never a wrong
+  shader). 2 unit tests. Diff: patches/wtl-ventura-translator.patch. Build: metal-stack/phase7/translator-ventura.sh.
+OFFLINE CENSUS (window VM, no GPU; metal-stack/phase7/{air-dump.m,xl-run.c,census.sh,census2.sh,lib-run.c,
+  lib-census.sh}; results guest-logs/census/)
+  128 metallibs under /System/Library; 14887 functions dumped as the plugin produces them; 40 metallibs gave none
+  (the AGXMetal* Apple-Silicon driver runtime libraries). Staged functions without function constants: plain
+  translation; with function constants: nvmtl_translate_fc in 3 variants (all 0 / bools 1 / all 1), OK only if all 3.
+  Covered (same file set for both translators):        OK    FAIL  TIMEOUT  CRASH   stage-less
+     before (libnvmtl_translate.dylib.pre-sampler)     3408   135     6       0       2587
+     after  (with the sampler pass)                    3413   134     2       0       2587
+  The 5 that changed, all FAIL -> OK: QuartzCore fixed_frag_lph_cph, fixed_frag_lph_cpf, fixed_frag_lpf_cpf (the three
+  of session 5) and SceneKit deferredShadow_frag, deferredShadowCascades_frag. They are the 5 modules that hold the
+  sampler object. No regression (nothing OK before and not OK after). The 4 extra TIMEOUTs before are the time limit
+  only (before ran at 20 s per translation, after at 60 s for the libraries up to MPSMatrix): 4 MPSMatrix kernels.
+  NOT complete: MPSCore 150 of 4119 and MPSImage 150 of 1825 sampled; MPSMatrix 144 of 159; MPSNDArray (148),
+  MPSNeuralNetwork (894), MPSRayIntersector (66), Espresso (1984) not run (compute kernels at up to a minute each;
+  the first census pass sat in MPSMatrix for 2 h 20 min). None of them is on the desktop path.
+  Stage-less (library / visible) functions cannot be translated alone (the plugin links them into a caller). All 6502
+  of them, every library included, went through the sampler pass + the translator's module parse (nvmtl_visible_refs):
+  6502 ok before, 6502 ok after, none holds the sampler object. Their code generation is NOT exercised offline.
+  Desktop path after: QuartzCore 128/128, CoreDisplay 4/4, SkyLight 54/54, CoreImage default 58/58, RenderBox 46/47,
+  CoreUI 17 + CoreImage ci_* all stage-less (parse ok).
+  Remaining 136 refusals (listed, NOT fixed), by library:
+    MTLReplayer.app 76 (ray-query shapes: air.intersect.* argument counts / motion / instancing variants; visible
+      function tables), CoreRE 17 (visible function "surfaceShader"/"geometryModifier" not linked; indirect calls
+      through a visible function table; render_target_array_index), MTLBVHBuilder 10 ("owned Load has operands outside
+      the core grammar", "UConvert references undefined id"), MTLGPUDebugICBSupport 7 (air.set_*_command: indirect
+      command buffer emulation), VFX 7, MPSImage 6 (sample), MPSMatrix 2 FAIL + 2 TIMEOUT, MLCompute 2, VideoToolbox 2,
+      CMImaging 2, AppleMetalOpenGLRenderer 1, ComputerVision_Tess_Kernels 1, RenderBox 1.
+    Reasons counted in guest-logs/census/census2.log; per file in after.txt.
+GPUPASS EXTENDED: guest/caprobe.m (new) = specialised function creation through the plugin on the real accelerator
+  (newLibraryWithURL + newFunctionWithName:constantValues:error:, 3 variants per function). guest-test.sh (session
+  gate): fixed_frag_* only, 100 s; first-step.sh gpupass: the whole QuartzCore library, 330 s. Host limit for the step
+  520 s. Without a GPU caprobe says "no NMXAccel service", exit 2, and the gate fails cleanly. NOT run on a GPU.
+CRASH B -- CPU FALLBACK. The assertion (lldb, disassembly of CoreDisplay 13.7.8 in a live process):
+  CoreDisplay_CreateDisplayForCGXDisplayDevice+3429 -> __assert_rtn("Failed to create MetalDevice (%s)", line 0xC94).
+  Once XeGfxAccel holds the framebuffer (debug.nvaccelfb; its source: undone only by a reboot) CoreDisplay 13 demands a
+  Metal device for that display; with WindowServer denied in the allow-list the plugin gives none -> assert every
+  10 s. There is no same-boot CPU path on 13. Fix: the guard in guest-desktop-on.sh, on a crash loop (more than 2
+  WindowServer starts, or no WindowServer for 40 s), writes the deny entry and the marker
+  /Library/XeGfx/lab/gpu-desktop-failed and reboots the guest (/sbin/shutdown -r now). The host's existing "macOS
+  restarted from inside" path loads the driver again; guest-desktop-on.sh refuses while the marker exists, so the
+  desktop stays on the CPU; host.log gets "PENJAGA GUEST: ...". The host removes the marker at the start of every new
+  session. Tested: syntax (bash 3.2 for the guest scripts incl. the guard heredoc, bash -n on the host), the marker
+  refusal path read through. NOT tested: the reboot itself and the reload after it (needs a GPU session).
+WINDOWSERVER LOG + PID: /tmp/nvmtl.log was created by mtlprobe as the user after my phase-6 `sudo rm`, so WindowServer
+  could not append (sticky /tmp). Now root creates it 0666 in guest-test.sh and again before the WindowServer restart.
+  The verdict block waits for the new WindowServer pid instead of reading it once. Untested with a GPU.
+INSTALLED IN THE GUEST (userland only, metal-stack/phase7/install-userland.sh):
+  /Library/GPUBundles/nvmtl/libnvmtl_translate.dylib  sha256 6433c7c4bc2c150f... (build output e331aff4840c7798...
+     + install_name_tool -id + ad-hoc codesign); previous kept as libnvmtl_translate.dylib.pre-sampler (de1e49942f211f87...)
+  ~/src/XeGfx-build/mtlprobe/caprobe (dd98ee843ae6a610...); ~/ventura-session-stage/ restaged.
+  Plugin bundles, ANV, kexts, aux collection: unchanged.
+HOST: igpu-ventura.sh regenerated by make-igpu-ventura.py (733 lines, bash -n ok; previous: igpu-ventura.sh.before-phase7):
+  gpupass step limit 520 s; marker removed before the first driver load of a session; PENJAGA GUEST line after a guest
+  restart. igpu-ventura-vs-lab.txt, guest-vs-lab.txt, bash-n.txt refreshed. preflight: all ok except "VM running" (the
+  window VM was up for this work). FIRST-SESSION.txt: new top section. Window VM shut down at the end.
+TIME: far over the 3 h budget in wall time (the first census pass ran 14:38-17:05).
+
+==================================================================================================================
+PHASE 8 (29 Nov evening): the gate added in phase 7 was wrong twice. Sessions 20261129-173117 (first) and -173736
+(session; desktop on the GPU works: "WindowServer di GPU: ya"). Nothing touches physical firmware; no kext.
+1. caprobe "the plugin gave no device" on the real GPU. THE RULE (plugin/NVMTLDevice.m nvmtl_process_is_allowed, called
+   from initWithAcceleratorPort:): a process gets a device if (a) NVMTL_ENABLE is set in its environment, or (b) its
+   name is mtlprobe, nvmtltest or nvmtlrender, or (c) /Library/GPUBundles/nvmtl-allow.txt lists it ("name", "*",
+   "!name" = only when debug.nvaccelfb is armed, "-name" = denied). mtlprobe passed by (b); caprobe matched nothing.
+   The denial line itself was not captured (the probe's log sat in the guest's /tmp and is gone); the cause is read
+   from the source plus the fact that mtlprobe got a device in the same run. Fix: caprobe sets NVMTL_ENABLE=1 itself
+   (setenv before dlopen) and both scripts pass it too. No allow-list edit. The scripts now also print the plugin's
+   allow-list / NVK lines from caprobe's log.
+2. Host gate. igpu-ventura.sh did grep -q 'mtlprobe exit 0' anywhere; "gpupass: mtlprobe exit 0, ..." matched although
+   the gate said no. Now guest-test.sh ends with exactly one line "GERBANG-DESKTOP: LOLOS" or "GERBANG-DESKTOP: GAGAL
+   (...)" (missing when the script dies early = fail), and the host uses grep -qax 'GERBANG-DESKTOP: LOLOS' and logs
+   "Gerbang desktop: ...". Done through make-igpu-ventura.py (new asserted replacement of the lab's line); 734 lines.
+3. Gate contents. session: mtlprobe exit 0 + three CoreDisplay pipelines (both proven on the GPU). caprobe
+   (fixed_frag_*) is printed as "caprobe INFORMASI (bukan gerbang ...)" and cannot block. first: gpupass = CoreDisplay
+   pipelines only (limit back to 160 s); new step 15 `caprobe` (whole QuartzCore library, 330 s, host limit 400 s)
+   always returns 0, HASIL "ok: caprobe exit 0 ..." or "info: caprobe TIDAK lolos ...", no session verdict.
+TESTED (window VM, no GPU; VM shut down after): all guest scripts parse with bash 3.2; host scripts bash -n; caprobe
+  rebuilt and installed (~/src/XeGfx-build/mtlprobe/caprobe, sha256 2bc67e1d9ebea635...) -> "no NMXAccel service",
+  exit 2; `first-step.sh caprobe` -> HASIL info, rc 0; `first-step.sh gpupass` -> GAGAL rc 1, flag file removed; host
+  match on the real 17:37 log (no marker) -> no move; with a GAGAL marker -> no move; with LOLOS -> move; marker inside
+  a longer line -> no move. ~/ventura-session-stage restaged.
+NOT TESTED (needs a GPU): that NVMTL_ENABLE actually gets caprobe a device; caprobe's results; the whole guest-test.sh
+  end to end with the marker (only the fragment and the host match were run).
+Backups: build-notes/igpu-ventura.sh.before-phase8, build-notes/guest.before-phase8/.
+
+==================================================================================================================
+PHASE 9 (29 Nov evening): guest autostart for Ventura. State before: snapshot jalan-akselerasi; session 20261129-180709
+clean (gate LOLOS, caprobe exit 0 "9 created, 0 failed" with NVMTL_ENABLE=1). Nothing touches physical firmware; no kext,
+no aux-collection change.
+DESIGN: guest/guest-tools/autostart.sh no longer loads anything itself (the lab's copy loaded kexts + stages inline, with
+  no XgCompat13 version check, self-test or gate). It runs the SAME two scripts the host runs over SSH, as the user, each
+  under a time limit: guest-test.sh (240 s; XgCompat13 >= 1.2.0 + redirected XeGfx + self-test, XgFbMove, XeGfx, stages
+  1-7, mtlprobe, CoreDisplay gate, last line GERBANG-DESKTOP) and, only if a whole line "GERBANG-DESKTOP: LOLOS" exists,
+  guest-desktop-on.sh (150 s; marker check, crash-loop guard with reboot fallback, 0666 nvmtl.log, verdict).
+  Order at boot: autostart-off -> Safe Mode -> boot-arg -igpunoauto -> scripts present -> iGPU 8086:7d55 present (5 tries,
+  lab 20) -> gpu-desktop-failed marker (skipped; also drops a stale pending file) -> autostart-pending left by a boot that
+  never finished (skipped + blocked) -> autostart-blocked (skipped) -> "running" -> wait WindowServer + display0 on
+  XeGfxIntelFramebuffer -> nobody logged in -> pending file -> /tmp/nvmtl.log 0666 as root -> guest-test.sh -> gate ->
+  guest-desktop-on.sh -> /var/run/igpu-lab-loaded + "done". Any failure/timeout: "failed: ...", autostart-blocked written,
+  no reboot, no retry. TERM (shutdown while working): pending removed, no block.
+  HARD CAP: autostart-blocked survives reboots; only the host removes it, at the start of a new session, and only when
+  it was not created in this boot (/var/run/igpu-lab-autoblock-new). So after a failed/hung/panicked autostart boot no
+  later boot tries again until a new session has started, and that session is loaded by the host (SSH path).
+HOST PROTOCOL (igpu-ventura.sh load_guest, read): polls /var/run/igpu-lab-auto 5x (3 s apart); "running" -> waits up to
+  60 x 3 s; then done -> fetch logs, nothing loaded; still running -> "host tidak ikut campur"; failed* -> no retry;
+  skipped / no status -> SSH path (guest-test.sh, gate, guest-desktop-on.sh) as before. Restart from inside macOS:
+  /var/run/igpu-lab-loaded gone -> load_guest again (autostart of that boot is waited for the same way).
+  Changes through make-igpu-ventura.py (740 lines, in sync): the host now also pushes guest-test.sh to
+  /Library/XeGfx/lab each session; for done/running/failed it fetches autostart-test.log as guest-test<sfx>.log and logs
+  "Autostart macOS: <state> | GERBANG-DESKTOP: ..."; at session start, next to the existing removal of
+  gpu-desktop-failed (still only there), it removes autostart-blocked unless it is from this boot.
+  Consequence of the marker with autostart: after the guard's reboot autostart skips, the host's SSH path loads the
+  driver and guest-desktop-on.sh refuses (marker) -> CPU desktop, as in phase 7.
+INSTALL: guest/install-session-files.sh gained `autostart on|off|status`. on = the three scripts to /Library/XeGfx/lab,
+  plist to /Library/LaunchDaemons (root:wheel 644), autostart-off/blocked/pending removed, effective next boot. off =
+  autostart-off + bootout + plist removed. The plain install no longer touches the autostart state. INSTALLED: on.
+  /Library/XeGfx/lab/autostart.sh sha256 eaffac6d49686e8f... = guest/guest-tools/autostart.sh.
+TESTED (window VM, no iGPU; shut down after): bash 3.2 parse of all guest scripts and the installed copies; host bash -n;
+  daemon runs at boot (launchctl: runs 1, last exit 0), reports "skipped: tidak ada iGPU 8086:7d55 (mode jendela)" about
+  8 s after it starts, loads nothing; kernel boot -> WindowServer/loginwindow 9-11 s with the daemon, 11 s without (3
+  boots on, 1 off, guest-side); autostart off/on round trip; branch simulation (metal-stack/phase9/autostart-sim.sh: a
+  copy with paths redirected, device/framebuffer/login checks skipped, limits 4 s, fake guest-test/desktop-on): done;
+  gate GAGAL; early exit without gate line; hang killed at the limit with no process left; desktop-on GAGAL; blocked on
+  the next boot; pending -> blocked; marker -> skipped without block; autostart-off.
+  Side finding: the window VM's OpenCore picker sometimes waits without a countdown after a guest reboot (twice; Enter
+  through the monitor continued). It is before macOS starts, so not the daemon; the passthrough image is a different
+  file. Not investigated.
+NOT TESTED (needs a GPU session): the real path end to end under launchd (sudo -u from a daemon, guest-desktop-on.sh
+  started by the daemon, timings), the host waiting on "running"/"done", restart from inside macOS with autostart, the
+  block being cleared by the host. Time estimate ~1:25 from session start to GPU login (SSH path 1:45) is an estimate.
+Backups: build-notes/igpu-ventura.sh.before-phase9, build-notes/guest.before-phase9/. Over budget (~75 min).

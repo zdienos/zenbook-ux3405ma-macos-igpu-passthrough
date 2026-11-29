@@ -17,4 +17,14 @@ Files that come from, or change, other projects keep the licence of that project
   patches/vfioigdpkg-lab.patch
       changes VfioIgdPkg (https://github.com/tomitamoeko/VfioIgdPkg); see that repository for its licence.
 
+  ventura/patches/wtl-ventura*.patch, ventura/patches/ventura_sampler.rs, ventura/patches/nvmtl_sdk_compat.h
+      change or add to WTLIntelGfx, BSD 2-Clause, Copyright (c) 2026, watchthelight.
+  ventura/patches/mesa-*.patch, ventura/patches/futex-apple-block.c
+      change Mesa (https://www.mesa3d.org), MIT.
+  ventura/metal-stack/*.sh, ventura/metal-stack/common.sh, ventura/metal-stack/xeflip, xeintelfb, xemesa
+      adapted from, or copied from, the build pipeline and patch sets of samwu07/xegfx-thinkbook14plus-mtl,
+      BSD 2-Clause, Copyright (c) 2026, samwu07. Files in those directories keep their own notices.
+  ventura/host/igpu-ventura.sh, ventura/guest/guest-desktop-on.sh and the other session scripts
+      derived from this repository's host/ and guest/ scripts (same licences as those).
+
 No third-party binaries are included: no Intel GOP driver, no vendor BIOS, no kexts.

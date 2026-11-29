@@ -1,0 +1,111 @@
+DRAFT -- what a passthrough session for the Ventura disk needs. NOTHING HERE HAS BEEN RUN. 2026-11-29
+Based on a read-only reading of /home/USER/VMs/macos/lab/igpu-lab.sh, guest-desktop-on.sh, guest-test.sh,
+guest-tools/, config-lab.plist, CATATAN.md and on what exists in the Ventura guest today. No script under
+/home/USER/VMs/macos/ was created or changed. Nothing in this plan writes physical firmware: the iGPU is handed to
+QEMU through vfio and comes back to the host driver afterwards, exactly as in the Sequoia sessions.
+
+0. STATE TODAY
+   Ventura guest (ventura.qcow2, snapshot "pra-kext" taken 2026-11-29 08:56 with NOTHING of the kernel side installed):
+     installed   /Library/GPUBundles/nvmtl/{libdrm.2.dylib,libvulkan_intel.dylib,libnvmtl_translate.dylib,intel_icd.json}
+                 /Library/GPUBundles/NVMTLDriver.bundle (13 build, samwu variant, with Contents/MacOS/air-runtime)
+     built, NOT installed (~/src/XeGfx-build):
+                 kexts/XeGfx13/{XgCompat13.kext, XeGfx.kext}     kexts/XeGfxAccel/xeflip/XeGfxAccel.kext (0.9.6)
+                 kexts/XeGfxAGDC-worktree/XeGfxAGDC/XeGfxAGDC.kext kexts-lab13/{XeGfxIntelFB (0.10.8-lab), XgFbMove (1.2.1)}
+                 tools13/{mtlprobe,xgprobe,dispmode,fps-gaps,wscap}
+     the six kexts link into an auxiliary collection FILE on 13.7.8 (kc-linktest.log); the INSTALL into
+     /Library/Extensions + AuxiliaryKernelExtensions.kc was NOT done at that point; it is a manual step.
+     It is one command in the guest:   bash ~/metal-stack/phase2/kext-install.sh install   then restart.
+
+1. STEPS BEFORE ANY SESSION (window VM, start-ventura.sh, no GPU)
+   a. bash ~/metal-stack/phase2/kext-install.sh install ; restart ; bash ~/metal-stack/phase2/kext-install.sh status
+      Expect the six bundle ids in the collection. No GUI approval click is expected: csr-active-config is E7030000
+      (kext signing and approval off), the same value under which the Sequoia lab installs with kmutil create alone.
+      IF macOS 13 nevertheless shows "System Extension Blocked": System Settings > Privacy & Security > scroll to
+      Security > "Allow" next to the blocked software > restart. (Not observed; not tested.)
+      If the VM does not boot afterwards: with the VM off,
+        /home/USER/VMs/macos/lab/qemu/bin/qemu-img snapshot -a pra-kext /home/USER/VMs/ventura/ventura.qcow2
+        cp /home/USER/VMs/ventura/build-notes/vars-ventura.fd.pra-kext /home/USER/VMs/ventura/vars-ventura.fd
+      Things that WILL start in the window VM once installed (they do in the Sequoia window VM too): XeGfxAGDCLoader
+      (matches IOResources) and XeGfxBacklight (matches the PNLF device APP0002; the Ventura OpenCore image adds
+      SSDT-PNLF). XeGfx, XeGfxAccel, XeGfxIntelFB match nothing without the Intel GPU.
+   b. still in the window VM, safe without a GPU:  sudo kmutil load -b org.local.XgCompat13 ;
+      sudo kmutil load -b org.watchthelight.XeGfx ; sysctl debug.xegfx_stage debug.xegfx_running debug.xegfx_env
+      This proves XeGfx.kext starts on the 13 kernel and that its tunables parse (PE_parse_boot_arg_str shim). Do not
+      set debug.xegfx_stage there.
+   c. guest files the session expects (copy from the built trees; sudo):
+        /Library/XeGfx/metal/NVMTLDriver.bundle     private copy of the plugin for mtlprobe (ditto from /Library/GPUBundles)
+        ~/src/XeGfx-build/mtlprobe/mtlprobe          <- tools13/mtlprobe (guest-test.sh uses this path)
+        /usr/local/bin/{xgprobe,dispmode,fps-gaps,wscap,ringan}   <- tools13/*, lab/guest-tools/ringan
+        /Library/XeGfx/lab/{autostart.sh,guest-desktop-on.sh}      pushed by the session script each time (load_guest)
+        /Library/LaunchDaemons/lab.igpu.autostart.plist            from lab/guest-tools (root:wheel 644) -- only once the
+                                                                    manual path works; first sessions should not autostart
+        /etc/sudoers.d/igpu-lab                                    NOPASSWD for macuser (sudo is already passwordless)
+        pmset -a sleep 0 disksleep 0 powernap 0 displaysleep 0     (now: displaysleep 10, sleep 1)
+      NOT available for 13: /Library/GPUBundles/nvmtl/air-opt (samwu's copy is Apple LLVM 32023, macOS 14+). The
+      in-process reader (air-runtime/libLLVM) read all 843 functions of 17 system metallibs offline, so it may not be
+      needed; if a shader needs it the plugin logs "translation produced nothing".
+
+2. WHAT MUST DIFFER FROM THE SEQUOIA SESSION (igpu-lab.sh is parameterised by environment variables; a separate
+   wrapper script outside lab/ that sets them is enough -- to be written, e.g. /home/USER/VMs/ventura/igpu-ventura.sh)
+     LAB_DISK    /home/USER/VMs/ventura/ventura.qcow2     a FULL disk, not an overlay: igpu-lab.sh's preflight compares
+                 BASE_DISK's size+mtime with lab/.state/base.fingerprint and its `init` recreates the overlay -> the
+                 wrapper must bypass that check for this disk (or give the Ventura disk its own overlay + state dir).
+                 Recommended: a qcow2 overlay on ventura.qcow2 for sessions, so a bad session cannot damage the disk.
+     LAB_OC      a passthrough OpenCore image for Ventura (does not exist yet; see 3). igpu-lab.sh line 596 hardcodes
+                 lab/OpenCore-lab-noauto.qcow2 for the no-autostart variant -> the wrapper must not use that mode.
+     LAB_VARS    /home/USER/VMs/ventura/vars-ventura.fd (or a copy)
+     SSH_PORT    2225 is what the Ventura window VM uses; the session forwards 2223 by default. Either is fine as long as
+                 known_hosts matches: lab/known_hosts holds the Sequoia guest's key, /home/USER/VMs/ventura/known_hosts the
+                 Ventura one -> the wrapper needs its own UserKnownHostsFile (igpu-lab.sh hardcodes lab/known_hosts).
+     MAC / HW_UUID / -name / VNC / unit names / lab/.state / lab/logs
+                 defaults are the Sequoia lab's; a second guest should get its own MAC, UUID (SMBIOS serials differ),
+                 state dir and log dir (/home/USER/VMs/ventura/logs/<time>) so "cek log lab" keeps meaning Sequoia.
+     preflight   refuses while any qemu-system-x86 runs: the Ventura window VM must be shut down first.
+     unchanged   IGD 0000:00:02.0, lab/rom/igd.rom, x-igd-opregion=on, x-igd-lpc=on, LAB_IGD_LPC_Q35=1, -vga none, the
+                 input, audio-unbind, deadman and restore logic: all host/hardware specific, guest independent.
+
+3. OPENCORE IMAGE FOR A VENTURA SESSION (OpenCore-ventura.qcow2 today, read from inside the guest: oc-read.log)
+     has          csr-active-config E7030000, SecureBootModel Disabled, Lilu, AMFIPass 1.4.1, VirtualSMC, WhateverGreen,
+                  AppleALC, SSDT-EC, SSDT-PNLF, SMBIOS MacBookPro14,1
+     boot-args    today "keepsyms=1 -v". The lab image has
+                  keepsyms=1 -no_compat_check -v debug=0x100 serial=3 msgbuf=1048576 xegfx.nvram_trace=0 -amfipassbeta
+                  amfi_get_out_of_my_way=0x1 amfi=0x80 ipc_control_port_options=0
+                  The three AMFI arguments are what let WindowServer load the (ad-hoc signed) Metal plugin on 15
+                  (CATATAN 7.3); assume 13 needs them too. serial=3 gives the kernel log in serial.log (needed for any
+                  panic). xegfx.* arguments are read through the XgCompat13 shim.
+     must change  Resolution 1280x800 -> Max, Timeout 8 -> 2, ScanPolicy as lab; "Apple ID VM bypass" patches have
+                  MinKernel 24.0.0 and do nothing on Darwin 22 (harmless).
+     how          make a copy (OpenCore-ventura-igpu.qcow2) and edit the copy with the VM off, the way
+                  lab/update-oc-lab.sh does for the lab image. Not done.
+
+4. GUEST-SIDE SCRIPTS: what is Sequoia-specific
+     guest-test.sh / autostart.sh   kmutil load -b org.local.XgFbMove ; kmutil load -b org.watchthelight.XeGfx ; stages 1..7
+                  through sysctl debug.xegfx_stage. For Ventura add first:  kmutil load -b org.local.XgCompat13
+                  (kmutil normally loads a dependency by itself; untested here).
+     guest-desktop-on.sh   no sw_vers checks. It needs these sysctls to EXIST (all come from the kexts, so they exist on 13
+                  if the kexts start): debug.xegfx_stage, debug.xegfx_agdc, debug.xegfx_agdc_k5, debug.nvaccelfb,
+                  debug.nvaccel_surface_gpu_on, debug.nvaccel_iop, debug.nvaccel_pipe_*, debug.nvaccel_iop_*,
+                  debug.xeintelfb_brightness*, debug.nmxaccel_headless; ioreg classes NMXAccel, XeGfxIntelFramebuffer.
+                  It writes /Library/GPUBundles/nvmtl/xe-live and nvmtl-allow.txt (plugin features, same on 13).
+     install.sh (upstream tools/, lab stage/)  hardcodes ~/src/XeGfx-build/kexts/XeGfxAccel/26/ and assumes the macOS 15
+                  build; for Ventura use phase2/kext-install.sh instead.
+     lab.igpu.autostart.plist / autostart.sh   LAB_USER macuser (same user on Ventura), IGD device-id 557d0000 (same).
+
+5. ORDER FOR A FIRST SESSION (suggestion; each step stops the next if it fails)
+     1  no autostart; boot with the GPU passed through, SSH in.                       (panic here = XeGfxIntelFB/AGDC/boot)
+     2  kmutil load XgCompat13, XgFbMove, XeGfx; stages 1..7 one at a time, reading debug.xegfx_results after each.
+     3  xgprobe, then mtlprobe with NM_TEST_PLUGIN (a normal process: a failure costs nothing).   (first use of XeGfxAccel
+        + the plugin + ANV on real hardware under 13)
+     4  only then guest-desktop-on.sh (restarts WindowServer onto the accelerator); its crash-loop guard removes
+        WindowServer from the allow list after 2 restarts.
+     Keep serial.log, /tmp/nvmtl.log, /Library/Logs/DiagnosticReports after every step.
+
+6. OPEN POINTS THIS PLAN CANNOT CLOSE WITHOUT THE GPU
+     - behaviour of Ventura's IOAcceleratorFamily2/WindowServer/Metal against the accelerator (layout is verified, see
+       ABI-TABLE.txt; behaviour is not)
+     - AGDC "K5" commands and timing structure as sent by 13's display stack
+     - plugin SPI: on 13, NVMTLDevice answers all 473 required MTLDevice/MTLDeviceSPI methods; 23 required methods of
+       other protocols (tile shaders, tessellation indirect, intersection function tables) are missing and go to the
+       plugin's forwarding net (proto-check.log). Which of them WindowServer 13 calls is unknown.
+     - GL lowering: the plugin looks for GPUCompiler.framework/Versions/32023 and libGLDPlugin32023; 13 has 31001.
+       OpenGL-on-Metal apps will report "GL lowering unavailable"; the desktop does not need it.
