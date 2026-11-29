@@ -83,6 +83,8 @@ latent `vmap()` bug in XeGfx. Details, patches and tools are in [`ventura/`](ven
 
 - [watchthelight-labs/WTLIntelGfx#24](https://github.com/watchthelight-labs/WTLIntelGfx/issues/24): the report.
 - [watchthelight-labs/WTLIntelGfx#25](https://github.com/watchthelight-labs/WTLIntelGfx/pull/25): the hardware cursor fix.
+- [watchthelight-labs/WTLIntelGfx#26](https://github.com/watchthelight-labs/WTLIntelGfx/issues/26): `vmap()` pages not entered, panic under a spinlock.
+- [watchthelight-labs/WTLIntelGfx#27](https://github.com/watchthelight-labs/WTLIntelGfx/issues/27): the macOS 13.7.8 report.
 - [samwu07/xegfx-thinkbook14plus-mtl#7](https://github.com/samwu07/xegfx-thinkbook14plus-mtl/issues/7): XgFbMove margin and DP AUX brightness.
 
 ## Layout
