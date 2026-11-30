@@ -1,5 +1,5 @@
 --- /home/USER/VMs/macos/lab/xegfx/xeintelfb-lab/intelfb.cpp.0.10.2	2026-11-28 17:14:54.556482287 +0800
-+++ /home/USER/VMs/macos/lab/xegfx/xeintelfb-lab/intelfb.cpp	2026-11-28 18:24:15.578084358 +0800
++++ /home/USER/VMs/macos/lab/xegfx/xeintelfb-lab/intelfb.cpp.0.10.8	2026-11-30 10:43:27.264313041 +0800
 @@ -254,23 +254,216 @@
      if (!gBlRegs || !(gBlRegs[XIFB_BL_CTL / 4] & 0x80000000u)) return 0;
      return gBlRegs[XIFB_BL_FREQ / 4];

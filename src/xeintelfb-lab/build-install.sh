@@ -1,15 +1,15 @@
 #!/bin/bash
-# Bangun XeGfxIntelFB 0.10.8-lab (0.9.7 samwu + kursor 0.10 upstream + coba-ulang lab) dan pasang ke AuxKC.
+# Bangun XeGfxIntelFB 0.10.9-lab (0.10.8 + uji kursor PR #25: NVRAM xeintelfb-curtest, baris "hw cursor off" lama) (0.9.7 samwu + kursor 0.10 upstream + coba-ulang lab) dan pasang ke AuxKC.
 set -euo pipefail
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
-P=$HOME/src/xeintelfb-lab; VER=0.10.8; NAME=XeGfxIntelFB; ID=org.watchthelight.XeGfxIntelFB
+P=$HOME/src/xeintelfb-lab; VER=0.10.9; NAME=XeGfxIntelFB; ID=org.watchthelight.XeGfxIntelFB
 B=$HOME/src/XeGfx-build/kexts-lab; k="$B/XeGfxIntelFB/XeGfxIntelFB.kext"
 kmutil showloaded 2>/dev/null | grep -q 'org.watchthelight.XeGfx ' && { echo "XeGfx termuat: jangan bangun di boot ini"; exit 1; }
 OUTROOT="$B" bash "$P/build/build_xegfxintelfb.sh"
 [ -f "$k/Contents/MacOS/XeGfxIntelFB" ]
 plutil -replace CFBundleVersion -string $VER "$k/Contents/Info.plist"
 plutil -replace CFBundleShortVersionString -string $VER "$k/Contents/Info.plist"
-for s in 'boot vram: console' 'backlight: handler on' 'firmware framebuffer' 'VBL: from pipe' 'hw cursor waiting' 'aux backlight: Intel nits' 'backlight: offered display'; do
+for s in 'boot vram: console' 'backlight: handler on' 'firmware framebuffer' 'VBL: from pipe' 'hw cursor waiting' 'aux backlight: Intel nits' 'backlight: offered display' 'hw cursor test: %s set' 'hw cursor off: display not as the GOP left it'; do
   strings "$k/Contents/MacOS/XeGfxIntelFB" | grep "$s" > /dev/null || { echo "biner tidak memuat: $s"; exit 1; }; done
 plutil -replace IOKitPersonalities.XeGfxIntelFramebuffer.IOPCIMatch -string "0x7d558086 0x7d678086" "$k/Contents/Info.plist"   # 7d55 = Meteor Lake 155H (seperti 0.9.7 samwu)
 KP=IOKitPersonalities.XeGfxBacklight

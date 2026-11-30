@@ -754,6 +754,56 @@ metal-stack, ABI-TABLE, FIRST-SESSION; guest/; igpu-ventura.sh; update-oc-ventur
 `ventura`). Sumber aslinya `~/VMs/ventura/`; perbarui dengan `rsync -a --delete ~/VMs/ventura/{build-notes,guest} ventura-port/`.
 Belum masuk repo publik dan belum dilaporkan ke upstream (menunggu keputusan pengguna).
 
+**29 Nov ~21:00, port Ventura dipublikasikan dan dilaporkan:**
+- Repo publik: folder `ventura/` (README Inggris dari `ventura-README.md`, patches, metal-stack, host, guest, docs;
+  tanpa log sesi mentah), commit 2b7b938 + tautan laporan. `buat-repo-publik.sh` diperluas (sumber `ventura-port/`,
+  penyaring nama host/pengguna dan kata-kata alur kerja). Sebelum ekspor: `rsync` ulang `ventura-port/` dari `~/VMs/ventura/`.
+- Upstream WTLIntelGfx: #26 (bug `vmap()`: halaman tak dipetakan, panic di bawah spinlock) dan #27 (laporan macOS
+  13.7.8 + perubahan yang dibutuhkan; menyinggung #7 dan #10). Tanpa atribusi AI. Menunggu tanggapan.
+
+**29 Nov ~21:30, biner Ventura diselamatkan keluar dari VM:**
+- `ventura-port/biner/`: `ventura-13.7.8-xegfx-biner.tar.xz` (51 MB, 41 berkas: 6 kext, /Library/GPUBundles, alat),
+  `pasang-biner.sh` (dijalankan di guest: `periksa` teruji = 0 berbeda dari yang terpasang; `pasang` BELUM pernah
+  dijalankan), `guest/`, `SHA256SUMS`, README. Itu juga repo git sendiri -> github.com/zdienos/ventura-xegfx-biner
+  (PRIVAT, pilihan pengguna; jangan dipublikasikan: memuat firmware Intel + pustaka MacPorts berlisensi sendiri, dan
+  path bangun dengan nama pengguna guest). Tidak ikut `buat-repo-publik.sh`.
+- Dengan arsip ini VM Ventura bisa dihapus dan dibuat lagi tanpa membangun ulang (pasang macOS -> pasang-biner -> uji).
+
+**29 Nov ~21:45, VM Ventura DIHAPUS atas permintaan pengguna:** `~/VMs/ventura/ventura.qcow2`, `.terpasang`,
+`known_hosts` dihapus (ruang bebas /home 131 -> 203 GB). Yang DISISAKAN di `~/VMs/ventura/` (2,5 GB) supaya membuat ulang
+cepat: `BaseSystem.dmg/.img` (recovery 13), tiga image OpenCore, `vars-ventura.fd`, skrip, `guest/`, `build-notes/`, `logs/`.
+Membuat ulang: `qemu-img create -f qcow2 ventura.qcow2 80G` -> `ventura jendela` (recovery terpasang otomatis karena
+`.terpasang` tidak ada) -> pasang macOS 13.7.8 -> `touch .terpasang` -> Remote Login + kunci `lab/id_lab` + sudoers ->
+salin `ventura-port/biner/` ke guest -> `bash pasang-biner.sh pasang` -> restart -> selftest -> `ventura first` -> `ventura`.
+Uji autostart Ventura di GPU tidak sempat dilakukan. Perintah `ventura` masih ada; `ventura cek` kini GAGAL (disk tak ada).
+
+**29 Nov ~22:00, sisa folder Ventura juga dibuang atas permintaan pengguna:** `~/VMs/ventura/` dihapus seluruhnya
+(termasuk recovery `BaseSystem.*`) dan perintah `~/.local/bin/ventura` dicabut (bebas /home 205 GB). Sebelum dihapus,
+disalin ke `ventura-port/`: `OpenCore-ventura.qcow2` (image jendela, sumber `update-oc-ventura.sh`), `logs/` (semua sesi;
+privat, tidak diekspor), `guest.env`, skrip, perintah `ventura`. Entri "membuat ulang" di atas berubah: lebih dulu
+`mkdir ~/VMs/ventura`, salin balik isi `ventura-port/` (skrip, OpenCore, guest/, build-notes/), jalankan
+`./update-oc-ventura.sh`, unduh ulang recovery Ventura (macrecovery/OSX-KVM `fetch-macOS`, lalu ubah ke `.img`), buat
+`vars-ventura.fd` dari templat OVMF VM utama, pasang lagi `ventura` ke `~/.local/bin`.
+
+**29 Nov ~22:15, spek VM Sequoia dinaikkan atas permintaan pengguna:** sesi passthrough (`igpu-lab.sh`) default
+RAM 12 -> 24 GB (`RAM=24576`) dan 8 -> 12 vCPU (`SMP=12,sockets=1,cores=6,threads=2` = semua 6 P-core x 2 thread, CPU
+0-11). Host: Core Ultra 7 155H = 6 P-core (12 thread) + 8 E-core + 2 LP E-core, 30,7 GB RAM; selama sesi KDE mati, sisa
+~6 GB untuk Linux. `start-lab-vm.sh` (jendela): vCPU ikut 12, RAM TETAP 12 GB (KDE masih jalan). Diuji di jendela dengan
+`RAM=24576`: boot 25 dtk, macOS melaporkan 24 GB, 12 logis / 6 fisik. BELUM diuji di sesi passthrough (memori VFIO
+dipin penuh 24 GB). Kembali: `sudo RAM=12288 SMP=8,sockets=1,cores=4,threads=2 ~/VMs/macos/lab/igpu-lab.sh session` (lewat `macos` variabelnya tidak diteruskan sudo), atau cadangan `*.sebelum-24g` di lab.
+
+**29 Nov 21:01, sesi pertama dengan 24 GB / 12 vCPU: HOST PANIC saat kembali ke Linux; spek DIKEMBALIKAN:**
+- Sesi sendiri normal: autostart 31 dtk, pengguna memasang Chrome dan browsing, Shut Down bersih (QEMU berhenti 21:09:23,
+  tanpa panic guest, overlay lolos `qemu-img check`).
+- host.log berhenti setelah "Driver iGPU: i915 (panel eDP: ada)" 21:09:26; laptop reset (lampu Caps Lock berkedip =
+  kernel panic Linux), boot lagi 21:09:49. Tidak ada jejak kernel: jurnal terakhir 21:08:53, pstore tak terbaca.
+- Petunjuk: selama sesi itu layanan host mencatat "system memory pressure is elevated" 7 kali (boot sebelumnya dengan
+  sesi 12 GB: 0 kali). Host tidak ramping saat headless (mysqld, k3s, hermes, node...). 24 GB dipin VFIO + zram di RAM.
+  Penyebab panic TIDAK terbukti (satu kejadian, dua hal berubah sekaligus: RAM dan vCPU).
+- Tindakan: `igpu-lab.sh` dan `start-lab-vm.sh` dikembalikan ke 12 GB / 8 vCPU (versi 24 GB disimpan sebagai
+  `igpu-lab.sh.24g-12vcpu`). Kalau mau menaikkan lagi: satu variabel sekali, mulai 16 GB, dan siapkan penangkap panic
+  host dulu (pstore/efi atau netconsole) supaya ada bukti.
+
 ## 10. Aturan kerja untuk sesi berikutnya
 
 - **Uji dulu tanpa passthrough.** Setiap perubahan ROM atau firmware diuji dengan ROM di perangkat tiruan

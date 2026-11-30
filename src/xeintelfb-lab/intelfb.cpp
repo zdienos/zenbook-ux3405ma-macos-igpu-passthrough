@@ -385,6 +385,24 @@ static int xifbBlGet()
 // <auxbl> 0.10.7: the level survives a restart. It is kept in NVRAM (2 bytes, written 3 s after the last change so a
 // slider drag is one write) and put back in start(), before the display asks what the level is.
 #define XIFB_BL_VAR "xeintelfb-brightness"
+// <lab> 0.10.9: upstream PR #25 review, point 1: "force curArm() to fail for a whole boot and check that the cursor
+// still draws and moves". `sudo nvram xeintelfb-curtest=1` arms this for ONE boot: start() reads it and removes it.
+#define XIFB_CURTEST_VAR "xeintelfb-curtest"
+static bool gCurTest;
+static void xifbCurTestClearFn(thread_call_param_t, thread_call_param_t)
+{
+    IORegistryEntry *o = IORegistryEntry::fromPath("/options", gIODTPlane); if (!o) return;
+    o->removeProperty(XIFB_CURTEST_VAR); o->release();
+    XIFBLOG("hw cursor test: %s removed from NVRAM (next boot is normal)", XIFB_CURTEST_VAR);
+}
+static bool xifbCurTestLoad()
+{
+    IORegistryEntry *o = IORegistryEntry::fromPath("/options", gIODTPlane); if (!o) return false;
+    OSObject *v = o->copyProperty(XIFB_CURTEST_VAR); const bool on = v != nullptr; if (v) v->release(); o->release();
+    if (on) if (thread_call_t tc = thread_call_allocate(xifbCurTestClearFn, nullptr)) {
+        uint64_t dl; clock_interval_to_deadline(5, kSecondScale, &dl); thread_call_enter_delayed(tc, dl); }
+    return on;
+}
 static thread_call_t gBlSaveCall; static volatile int gBlSaveV = -1; static int gBlRestored;
 static int xifbBlLoad()
 {
@@ -471,7 +489,7 @@ class XeGfxIntelFramebuffer : public IONDRVFramebuffer {
     IOBufferMemoryDescriptor *fCurMem = nullptr; IOMemoryMap *fCurMap = nullptr; uint32_t *fCurKva = nullptr;
     uint64_t fCurPte[XIFB_CUR_DIM * XIFB_CUR_DIM * 4 / 4096] = {};
     IOSimpleLock *fCurLock = nullptr; bool fCurReady = false, fCurDdb = false, fCurOn = false;
-    bool fCurWanted = false; uint32_t fCurWhy = 1;   // <lab> memori kursor siap; PLANE_SURF terakhir yang dicatat saat menunggu
+    bool fCurWanted = false, fCurOffSaid = false; uint64_t fCurOffAt = 0; uint32_t fCurWhy = 1;   // <lab> memori kursor siap; PLANE_SURF terakhir yang dicatat saat menunggu
     uint32_t rd(uint32_t o) { return fR[o / 4]; }
     void wr(uint32_t o, uint32_t v) { fR[o / 4] = v; }
     void waitFrame() { uint32_t a = rd(0x70040); for (int i = 0; i < 50 && rd(0x70040) == a; i++) IODelay(500); }
@@ -508,7 +526,7 @@ class XeGfxIntelFramebuffer : public IONDRVFramebuffer {
     }
     // Same checks as upstream 0.10's curSetup(): the firmware framebuffer (PLANE_SURF for PLANE_STRIDE x height) must end at
     // or below our 64 pages, linear, cursor plane idle, plane 1 holding all 2048 DBUF blocks.
-    bool curArm() {
+    bool curArm(bool offLine = false) {
         if (fCurReady) return true;
         if (!fCurWanted) return false;
         const uint32_t surf = rd(XIFB_P1_SURF), pctl = rd(XIFB_P1_CTL);
@@ -516,8 +534,11 @@ class XeGfxIntelFramebuffer : public IONDRVFramebuffer {
         const uint64_t fbEnd = (uint64_t)surf + ((fbBytes + 0xfffu) & ~0xfffull);
         const bool tiled = (pctl & (7u << 10)) != 0;
         const bool overlap = !fbBytes || fbEnd > XIFB_CUR_GGTT;
-        if (rd(XIFB_CUR_CTL) || !surf || (surf & 0xfffu) || tiled || overlap || rd(XIFB_P1_BUF) != 0x07ff0000u) {
-            if (surf != fCurWhy) { fCurWhy = surf;   // satu baris per nilai PLANE_SURF
+        if (gCurTest || rd(XIFB_CUR_CTL) || !surf || (surf & 0xfffu) || tiled || overlap || rd(XIFB_P1_BUF) != 0x07ff0000u) {
+            // the old text, for the case where it stays off (upstream's changelog quotes it): once, 60 s after start()
+            if (offLine) XIFBLOG("hw cursor off: display not as the GOP left it (cur %08x surf %08x end %llx buf %08x ctl %08x)%s",
+                                 rd(XIFB_CUR_CTL), surf, (unsigned long long)fbEnd, rd(XIFB_P1_BUF), pctl, gCurTest ? " [curtest]" : "");
+            else if (surf != fCurWhy) { fCurWhy = surf;   // satu baris per nilai PLANE_SURF
                 XIFBLOG("hw cursor waiting: display not as needed (cur %08x surf %08x end %llx buf %08x ctl %08x)", rd(XIFB_CUR_CTL),
                         surf, (unsigned long long)fbEnd, rd(XIFB_P1_BUF), pctl); }
             return false;
@@ -563,7 +584,10 @@ public:
         bool ok = convertCursorImage(img, &d, &ci) && ci.cursorWidth && ci.cursorHeight &&
                   ci.cursorWidth <= XIFB_CUR_DIM && ci.cursorHeight <= XIFB_CUR_DIM;
         // <lab> uji format (testingCursor) sudah tercatat oleh convertCursorImage; gambar nyata ditolak sampai tempatnya bebas
-        if (ok && !curArm()) { IOFree(st, bytes); return kIOReturnUnsupported; }
+        if (ok && !curArm()) {
+            if (!fCurOffSaid && fCurOffAt && mach_absolute_time() > fCurOffAt) { fCurOffSaid = true; curArm(true); }
+            IOFree(st, bytes); return kIOReturnUnsupported;
+        }
         if (ok) {
             // premultiplied ARGB, rows of 256 pixels
             for (unsigned y = 0; y < XIFB_CUR_DIM; y++)
@@ -638,7 +662,9 @@ public:
                     gRegs = nullptr; fMmio = m; fR = (volatile uint32_t *)m->getVirtualAddress();
                 }
         }
-        fCurWanted = curAlloc(); fCurReady = false;
+        gCurTest = xifbCurTestLoad();
+        if (gCurTest) XIFBLOG("hw cursor test: %s set, curArm() fails for this whole boot", XIFB_CURTEST_VAR);
+        fCurWanted = curAlloc(); fCurReady = false; clock_interval_to_deadline(60, kSecondScale, &fCurOffAt);
         if (fCurWanted) curArm();   // <lab> Legion: langsung siap; Zenbook: menunggu framebuffer dipindah
         if (fR && !xifbBlOff()) {   // <backlight>
             gBlRegs = fR;
