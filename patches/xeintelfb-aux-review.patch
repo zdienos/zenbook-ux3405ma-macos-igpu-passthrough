@@ -1,0 +1,109 @@
+--- /home/USER/VMs/macos/lab/xegfx/xeintelfb-lab/intelfb.cpp.0.10.9	2026-12-01 10:08:33.189578001 +0800
++++ /home/USER/VMs/macos/lab/xegfx/xeintelfb-lab/intelfb.cpp	2026-12-01 10:09:04.282458030 +0800
+@@ -265,19 +265,25 @@
+ static int gAuxMode = -1;            // -1 not probed, 0 none, 1 Intel nits interface
+ static int gAuxNitsMax = 400, gAuxNitsMin = 4, gAuxNits = -1;
+ static int gAuxLevel = -1;       // the last level set through xifbBlSetRaw (0..XIFB_BL_MAX)
++// lab 0.10.10 (upstream #24 review): the AUX channel is the one of the DDI the firmware left on (A, else B), no longer
++// always A; the source OUI is written only after the panel reports TCON backlight control (0x701 bit 0) and only when
++// 0x300 does not already hold it; debug.xeintelfb_dpcd writes only with -xeintelfbdpcdw.
++#define XIFB_DDI_BUF_CTL(p) (0x64000 + 0x100 * (p))
++static uint32_t gAuxCtl;         // AUX_CH_CTL of the eDP port, 0 until probed
++static bool gDpcdWrite;          // -xeintelfbdpcdw: debug.xeintelfb_dpcd may write
+ static int xifbAuxXfer(const uint8_t *tx, int txn, uint8_t *rx, int rxmax)   // reply bytes, or < 0
+ {
+     volatile uint32_t *r = gBlRegs;
+-    if (!r || txn < 1 || txn > 20) return -1;
+-    uint32_t st = r[XIFB_AUX_CTL / 4];
++    if (!r || !gAuxCtl || txn < 1 || txn > 20) return -1;
++    uint32_t st = r[gAuxCtl / 4];
+     if (!(st & (1u << 18))) {        // MTL: AUX power request/status
+-        r[XIFB_AUX_CTL / 4] = (st & ~0x80000000u) | (1u << 19);
+-        for (int i = 0; i < 40 && !(r[XIFB_AUX_CTL / 4] & (1u << 18)); i++) IOSleep(1);
+-        if (!(r[XIFB_AUX_CTL / 4] & (1u << 18))) { gAuxStatus = r[XIFB_AUX_CTL / 4]; return -2; }
++        r[gAuxCtl / 4] = (st & ~0x80000000u) | (1u << 19);
++        for (int i = 0; i < 40 && !(r[gAuxCtl / 4] & (1u << 18)); i++) IOSleep(1);
++        if (!(r[gAuxCtl / 4] & (1u << 18))) { gAuxStatus = r[gAuxCtl / 4]; return -2; }
+     }
+     int t;
+-    for (t = 0; t < 5 && (r[XIFB_AUX_CTL / 4] & 0x80000000u); t++) IOSleep(1);
+-    if (t == 5) { gAuxStatus = r[XIFB_AUX_CTL / 4]; return -3; }
++    for (t = 0; t < 5 && (r[gAuxCtl / 4] & 0x80000000u); t++) IOSleep(1);
++    if (t == 5) { gAuxStatus = r[gAuxCtl / 4]; return -3; }
+     // busy | done | timeout error | timeout max | receive error | size | power request | fast-wake sync 18 | sync 32
+     const uint32_t send = 0x80000000u | 0x40000000u | 0x10000000u | (3u << 26) | 0x02000000u | ((uint32_t)txn << 20) |
+                           (1u << 19) | ((18u - 1) << 5) | (32u - 1);
+@@ -285,11 +291,11 @@
+         for (int i = 0; i < txn; i += 4) {
+             uint32_t v = 0;
+             for (int j = 0; j < 4 && i + j < txn; j++) v |= (uint32_t)tx[i + j] << (24 - 8 * j);
+-            r[(XIFB_AUX_DATA + i) / 4] = v;
++            r[(gAuxCtl + 4 + i) / 4] = v;
+         }
+-        r[XIFB_AUX_CTL / 4] = send;
+-        for (int i = 0; i < 400 && ((st = r[XIFB_AUX_CTL / 4]) & 0x80000000u); i++) IODelay(50);   // 20 ms at most
+-        r[XIFB_AUX_CTL / 4] = st | 0x40000000u | 0x10000000u | 0x02000000u;                       // clear done and errors
++        r[gAuxCtl / 4] = send;
++        for (int i = 0; i < 400 && ((st = r[gAuxCtl / 4]) & 0x80000000u); i++) IODelay(50);   // 20 ms at most
++        r[gAuxCtl / 4] = st | 0x40000000u | 0x10000000u | 0x02000000u;                       // clear done and errors
+         gAuxStatus = st;
+         if (st & 0x80000000u) return -4;
+         if (st & 0x10000000u) continue;                        // timeout: the hardware already waited
+@@ -299,7 +305,7 @@
+         if (n == 0 || n > 20) return -5;
+         if (n > rxmax) n = rxmax;
+         for (int i = 0; i < n; i += 4) {
+-            const uint32_t v = r[(XIFB_AUX_DATA + i) / 4];
++            const uint32_t v = r[(gAuxCtl + 4 + i) / 4];
+             for (int j = 0; j < 4 && i + j < n; j++) rx[i + j] = (uint8_t)(v >> (24 - 8 * j));
+         }
+         return n;
+@@ -343,11 +349,26 @@
+     if (!gAuxLock || !gBlRegs) return;
+     uint32_t v = 0;
+     if (PE_parse_boot_argn("xeintelfbnits", &v, sizeof v) && v >= 50 && v <= 2000) gAuxNitsMax = (int)v;
+-    XIFBLOG("aux backlight: AUX A control %08x before the first transfer", gBlRegs[XIFB_AUX_CTL / 4]);
+-    uint8_t oui[3] = { 0x00, 0xaa, 0x01 };                     // the TCON answers its Intel registers only to an Intel source OUI
+-    const int w = xifbDpcd(true, 0x300, oui, 3);
+-    if (w < 0) { XIFBLOG("aux backlight: source OUI write failed (%d, AUX status %08x): no AUX brightness", w, gAuxStatus); return; }
+-    IOSleep(30);
++    gDpcdWrite = PE_parse_boot_argn("-xeintelfbdpcdw", &off, sizeof off);
++    int port = -1;
++    for (int p = 0; p < 2 && port < 0; p++) if (gBlRegs[XIFB_DDI_BUF_CTL(p) / 4] & 0x80000000u) port = p;
++    if (port < 0) { XIFBLOG("aux backlight: neither DDI A nor DDI B is on (%08x %08x): no AUX brightness",
++                            gBlRegs[XIFB_DDI_BUF_CTL(0) / 4], gBlRegs[XIFB_DDI_BUF_CTL(1) / 4]); return; }
++    gAuxCtl = XIFB_AUX_CTL + 0x100 * (uint32_t)port;
++    XIFBLOG("aux backlight: AUX %c (DDI %c on), control %08x before the first transfer%s", 'A' + port, 'A' + port,
++            gBlRegs[gAuxCtl / 4], gDpcdWrite ? ", DPCD writes allowed" : "");
++    uint8_t edp[3] = {0};                                      // 0x700 eDP revision, 0x701 general caps 1, 0x702 backlight caps
++    const int ec = xifbDpcd(false, 0x700, edp, 3);
++    if (ec != 3 || !(edp[1] & 0x01)) { XIFBLOG("aux backlight: panel reports no TCON backlight control (read %d, 0x700 %02x %02x %02x): no AUX brightness",
++                                               ec, edp[0], edp[1], edp[2]); return; }
++    uint8_t oui[3] = { 0x00, 0xaa, 0x01 }, had[3] = {0};       // the TCON answers its Intel registers only to an Intel source OUI
++    if (xifbDpcd(false, 0x300, had, 3) == 3 && !memcmp(had, oui, 3)) XIFBLOG("aux backlight: source OUI already Intel, not written");
++    else {
++        xifbAuxDump("Intel TCON caps before the OUI", 0x340, 8);
++        const int w = xifbDpcd(true, 0x300, oui, 3);
++        if (w < 0) { XIFBLOG("aux backlight: source OUI write failed (%d, AUX status %08x): no AUX brightness", w, gAuxStatus); return; }
++        IOSleep(30);
++    }
+     uint8_t cap[4] = {0}, ctl = 0, nits[2] = {0};
+     const int c = xifbDpcd(false, 0x340, cap, 4);
+     xifbAuxDump("Intel TCON caps", 0x340, 8); xifbAuxDump("Intel brightness", 0x350, 8);
+@@ -466,6 +487,7 @@
+     if (e || !req->newptr) return e;
+     if (!gAuxLock || !gBlRegs) { strlcpy(gDpcdStr, "no AUX", sizeof gDpcdStr); return 0; }
+     char *q = in; const bool wr = *q == 'w'; if (*q != 'r' && *q != 'w') return EINVAL;
++    if (wr && !gDpcdWrite) { strlcpy(gDpcdStr, "writes need -xeintelfbdpcdw", sizeof gDpcdStr); return EPERM; }
+     q++; const uint32_t addr = (uint32_t)strtoul(q, &q, 16); uint8_t b[16] = {0}; int n = 0;
+     if (addr > 0xfffff) return EINVAL;
+     if (wr) { while (n < 16) { char *z = q; const unsigned long x = strtoul(q, &z, 16); if (z == q) break; b[n++] = (uint8_t)x; q = z; } }
+@@ -477,7 +499,7 @@
+     return 0;
+ }
+ SYSCTL_PROC(_debug, OID_AUTO, xeintelfb_dpcd, CTLTYPE_STRING | CTLFLAG_RW | CTLFLAG_LOCKED, 0, 0, xifb_dpcd_sysctl, "A",
+-            "DPCD over AUX A: write 'r ADDR N' or 'w ADDR B0 ..' (hex), then read the result");
++            "DPCD over the eDP AUX channel: write 'r ADDR N' (or 'w ADDR B0 ..' with -xeintelfbdpcdw), hex, then read the result");
+ // </auxbl>
+ // </backlight>
+ 

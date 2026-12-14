@@ -521,6 +521,7 @@ Proyek aslinya, steelbrain/reims-vgpu + metal2vulkan (GPU virtual: Metal guest -
 butuh kernel >= 7.2), bisa memberi macOS berakselerasi di jendela tanpa mematikan KDE, tapi untuk guest x86 hanya macOS 26.4+
 dan Intel Arc di Linux belum ada di daftar uji mereka. Pengguna memutuskan tidak mencobanya. Jangan diusulkan lagi kecuali
 ditanya, atau kalau mereka mendukung Sequoia.
+Cek ulang 5 Des (pengguna menanyakan github.com/Nwflower/Reims-Go = aplikasi Windows untuk reims-vgpu, Apache-2.0, tidak relevan untuk host Linux): reims-vgpu masih macOS 26.4+ untuk guest x86; teruji Linux RTX 5080 + Radeon 780M, Windows Intel UHD 630; Intel Arc di Linux tetap belum diuji; kernel host kita 7.3.6 memenuhi syarat >= 7.2; butuh `/dev/udmabuf`.
 
 **29 Nov 00:50, VM Ventura percobaan (permintaan pengguna, ingin tahu apakah lebih ringan):** folder `/home/USER/VMs/ventura/`,
 terpisah dari lab. Isi: `BaseSystem.dmg/.img` (recovery Ventura, 678 MB, diunduh dengan `~/VMs/macos/fetch-macOS-v2.py -s
@@ -803,6 +804,66 @@ dipin penuh 24 GB). Kembali: `sudo RAM=12288 SMP=8,sockets=1,cores=4,threads=2 ~
 - Tindakan: `igpu-lab.sh` dan `start-lab-vm.sh` dikembalikan ke 12 GB / 8 vCPU (versi 24 GB disimpan sebagai
   `igpu-lab.sh.24g-12vcpu`). Kalau mau menaikkan lagi: satu variabel sekali, mulai 16 GB, dan siapkan penangkap panic
   host dulu (pstore/efi atau netconsole) supaya ada bukti.
+
+**30 Nov ~11:00, tanggapan upstream dan tindak lanjut (semua tanpa atribusi AI):**
+- watchthelight membalas #24, #25, #26, #27 (baca kode saja, belum membangun/menjalankan apa pun).
+- #24: dibalas dengan tautan permalink `patches/xeintelfb-auxbacklight.patch` (5146d40) per bagian (AUX, flag built-in,
+  slider). `salin-dari-lab.sh` kini membuat patch kecerahan 0.10.2 -> 0.10.8 dan `patches/xeintelfb-curtest.patch` terpisah.
+- #27 -> PR **#28** (cabang `futex-ulock-below-14.4` di fork): `userland/patches/mesa-macos.patch` hunk futex
+  (os_sync dari 14.4, `__ulock` di bawahnya) + `userland/BUILD.md`. Patch berlaku di Mesa bffd919 (+ mesa-xegfx.patch).
+- #26: uji di Sequoia 15.8.3 (VM jendela, kext `XgHoleProbe` = selftest XgCompat13 tanpa ekspor/pengalihan;
+  `sumber/holeprobe/`, repo publik `src/holeprobe/`): kernel `1 0 0 1 1 0 0 0 0` juga di xnu-11417 -> lubang ada di 15;
+  touch dan wireRange mengisinya. Hasil dikirim. Probe dimuat sekali lalu DILEPAS dari AuxKC (dicek: kext lain utuh).
+- PR #25 butir 2: commit dfc9358 di cabang PR (baris lama "hw cursor off: display not as the GOP left it" sekali, bila
+  gambar ditolak > 60 dtk setelah start()); terkompilasi di guest. Butir 1 menunggu uji; butir 3 (setCursorState pakai
+  fCurReady) disengaja: register kursor tak boleh disentuh sebelum curArm lolos. Balasan PR #25 BELUM dikirim.
+- Lab: XeGfxIntelFB **0.10.9-lab** terpasang (0.10.8 + sakelar uji + baris lama; cadangan `intelfb.cpp.0.10.8`).
+  NVRAM `xeintelfb-curtest=1` DISET: sesi `macos` berikutnya curArm() sengaja gagal sepanjang boot (kursor harus tetap
+  tergambar lewat IOFramebuffer); kext menghapus variabel itu 5 dtk setelah start (sekali saja). Log yang dicari:
+  "hw cursor test: xeintelfb-curtest set", "hw cursor image ... declined", "hw cursor off: ... [curtest]", TANPA
+  "hw cursor ready". Snapshot overlay `pra-uji-upstream` + `vars-lab.fd.pra-uji-upstream`.
+
+**30 Nov 11:31, uji kursor PR #25 (curArm dipaksa gagal sepanjang boot): LOLOS, balasan PR #25 terkirim:**
+- Log: "hw cursor test: xeintelfb-curtest set", "waiting" (fec00000, lalu 80000000 setelah XgFbMove), "image 1: declined",
+  "off: display not as the GOP left it ... [curtest]" pada 86 dtk; TIDAK ada "hw cursor ready". Pengguna: kursor tampil
+  dan bergerak di semua tempat, perubahan bentuk (panah, I, ubah ukuran) aman. Variabel NVRAM terhapus sendiri.
+- Balasan PR #25: hasil uji (butir 1), commit dfc9358 (butir 2), penjelasan fCurReady di setCursorState (butir 3).
+- Lab tetap XeGfxIntelFB 0.10.9-lab (sakelar uji tak aktif tanpa variabel NVRAM). Snapshot overlay `pra-uji-upstream`
+  dan `vars-lab.fd.pra-uji-upstream` sudah DIHAPUS atas permintaan pengguna (30 Nov); `pre-hwcursor-20261128` juga dihapus. Overlay lab kini TANPA snapshot (buat baru sebelum perubahan berisiko).
+
+**1 Des, tanggapan upstream kedua (30 Nov 18:35 UTC) dan tindak lanjut (tanpa atribusi AI):**
+- PR #25: uji paksa-gagal diterima, dfc9358 benar; merge menunggu boot di Legion-nya. Diminta komentar di tes
+  `fCurReady` `setCursorState()`: commit 3ea67c4 di cabang `xeintelfb-cursor-late-arm`.
+- #26: setuju perbaikan di shim (`wireRange`+unwire setelah `createMappingInTask`, di `xg_vm_map_ranges` dan
+  `xg_vm_x_map_at`; self-test 3+1+5). Belum dibangun.
+- PR #28: tidak ada yang perlu diperbaiki; diminta satu kalimat `BUILD.md` (pilihan futex saat kompilasi): commit 975b40e.
+- #24: patch kecerahan tak bisa ia uji (Legion pakai VESA 0x721-0x723). Dijawab dari `lab/logs/host-dpcd-last.txt`
+  (Linux, hanya baca): 700=05 (eDP 1.4b), 701=9b, 702=a6 (VESA AUX 16-bit juga tersedia), 721=01 preset, 722/723=0;
+  Linux memakai blok Intel (354=0x79=121 nit). Tiga saran tinjauannya dikerjakan di **lab 0.10.10** (cadangan
+  `intelfb.cpp.0.10.9`, `build-install.sh.0.10.9`): port AUX dari DDI yang menyala (A, lalu B); OUI hanya ditulis setelah
+  0x701 bit 0 dan bila 0x300 belum 00 aa 01; tulis lewat `debug.xeintelfb_dpcd` hanya dengan boot-arg `-xeintelfbdpcdw`.
+  **BELUM dibangun/di-boot** (VM mati); bangun di guest dengan `build-install.sh` saat sesi berikutnya, cek log
+  "source OUI already Intel" dan slider kecerahan, lalu laporkan di #24. Patch: `patches/xeintelfb-aux-review.patch`.
+- Ada pengguna 155H lain (#29, Huawei MateBook 14, 7d55).
+- Catatan: di fish, `$((...))` tidak ada; pakai angka desimal (0x700 = 1792) bila memberi perintah ke pengguna.
+
+**Rujukan proyek lain (dibaca saja, tidak dipakai, tidak ada yang dijalankan):**
+- **cuadra8998/MeowXE3** (dicek 6 Des): akselerasi bare-metal untuk Xe3 (Wildcat/Panther Lake) di atas NMXGPU NullMoth
+  (Linux `xe` di LinuxKPI FreeBSD), bukan tumpukan XeGfx kita; tanpa ID Meteor Lake, jadi tidak bisa dipakai langsung.
+  Yang relevan untuk ~25-30 fps kita (plugin kita juga turunan NVMTL): patch 0063-0065 (WindowServer tidak lagi menunggu
+  GPU tiap flush, `commitAndWaitUntilSubmitted`) dan 0113 (clock GPU minimum 1500 MHz karena GuC SLPC tertahan di RPe).
+  Pengejaran 60 fps tetap dihentikan; ini hanya bahan kalau diminta lagi.
+- **garvitsurana271/stambha** (dicek 14 Des, rilis 0.6.5): program UEFI yang menerjemahkan macOS Apple-silicon (arm64)
+  di PC x86, dengan i915/xe/Mesa sendiri; lanjutan Stela (tylertms). ID 7d55 ada di tabelnya, tapi Intel eksperimental.
+  - Jalur dev `cargo xtask boot run --kvm --vfio-gpu` (`xtask/src/boot/vfio.rs`, `xtask/scripts/vfio-gpu.sh`) mengenal
+    iGPU (hanya display + HD audio dipinjamkan; skrip default NVIDIA, bisa `STELA_VFIO_GPU=0000:00:02.0`), TETAPI:
+    iGPU dipasang di belakang `pcie-root-port` `addr=0x1c` dengan `rombar=0`, tanpa `x-igd-opregion`/LPC/GOP (lab kita
+    butuh `pcie.0 addr=0x2` + semua itu, temuan 7.1); di Meteor Lake i915 memetakan GGTT dan stolen langsung di alamat
+    fisik host dari `DSMBASE`/`GSMBASE` (Wa_22018444074, `intel_stolen.rs`), yang di VM bukan memori stolen; default
+    `boot run` membangun image tanpa GPU, port Intel hanya di build non-rilis (build Linux+Mesa+LLVM, butuh IPSW).
+  - Di bare-metal pun Meteor Lake belum jalan: issue #107 (Zenbook 14 2025 UX3405, 7d51) probe i915 macet setelah
+    "GUC: submission enabled" lalu "no GPU started"; issue #2 (125H/155H): pemilik menyebutnya belum teruji.
+  - Kesimpulan: belum layak dicoba; pantau #107 dan #2 sampai ada laporan Meteor Lake yang sampai desktop.
 
 ## 10. Aturan kerja untuk sesi berikutnya
 
