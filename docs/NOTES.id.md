@@ -861,9 +861,17 @@ dipin penuh 24 GB). Kembali: `sudo RAM=12288 SMP=8,sockets=1,cores=4,threads=2 ~
     butuh `pcie.0 addr=0x2` + semua itu, temuan 7.1); di Meteor Lake i915 memetakan GGTT dan stolen langsung di alamat
     fisik host dari `DSMBASE`/`GSMBASE` (Wa_22018444074, `intel_stolen.rs`), yang di VM bukan memori stolen; default
     `boot run` membangun image tanpa GPU, port Intel hanya di build non-rilis (build Linux+Mesa+LLVM, butuh IPSW).
-  - Di bare-metal pun Meteor Lake belum jalan: issue #107 (Zenbook 14 2025 UX3405, 7d51) probe i915 macet setelah
-    "GUC: submission enabled" lalu "no GPU started"; issue #2 (125H/155H): pemilik menyebutnya belum teruji.
-  - Kesimpulan: belum layak dicoba; pantau #107 dan #2 sampai ada laporan Meteor Lake yang sampai desktop.
+  - Issue #107 (Zenbook 14 2025 UX3405) BUKAN Meteor Lake: log-nya Core Ultra 9 285H, GPU 7d51 "ARL" = Arrow Lake-H
+    (keluarga Xe-LPG yang dekat, bukan 7d55 kita; koreksi 21 Des). Di 0.6.5 probe i915 macet setelah "GUC: submission
+    enabled" lalu "no GPU started". Issue #2 (125H/155H): pemilik menyebutnya belum teruji.
+  - **Cek ulang 21 Des** (0.6.6 rilis 16 Des, 0.6.7-beta 17 Des): #107 dengan 0.6.7-beta sampai macOS dengan i915 +
+    Metal ("draws; Metal device open", 2880x1800 @120 Hz, panel sama dengan kita), tetapi hanya dengan charger (dengan
+    baterai tetap macet di "Starting the GPU"), pengaturan awal macOS berputar di "Data and Privacy", Wi-Fi BE201 tak
+    jalan; mungkin juga kena #147 (WindowServer crash `MetalContext::StartComposite` tiap 10-15 menit di Intel UHD).
+    Metal Intel dibatasi Apple6 (tanpa Apple7). Baru: opsi `--intel-gpu-driver xe` (Tiger Lake s.d. Meteor Lake di xe,
+    eksperimen), perbaikan `cpu_relax()` untuk macet setelah "Starting the GPU". `vfio.rs`, `vfio-gpu.sh`,
+    `intel_stolen.rs` TIDAK berubah: penghalang jalur VM tetap. Belum ada laporan 7d55 (155H); #2 tak berubah sejak 6 Des.
+  - Kesimpulan: belum layak dicoba; pantau #2, #107 dan #147 sampai ada laporan Meteor Lake yang sampai desktop.
 
 ## 10. Aturan kerja untuk sesi berikutnya
 
