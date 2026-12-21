@@ -842,8 +842,16 @@ dipin penuh 24 GB). Kembali: `sudo RAM=12288 SMP=8,sockets=1,cores=4,threads=2 ~
   Linux memakai blok Intel (354=0x79=121 nit). Tiga saran tinjauannya dikerjakan di **lab 0.10.10** (cadangan
   `intelfb.cpp.0.10.9`, `build-install.sh.0.10.9`): port AUX dari DDI yang menyala (A, lalu B); OUI hanya ditulis setelah
   0x701 bit 0 dan bila 0x300 belum 00 aa 01; tulis lewat `debug.xeintelfb_dpcd` hanya dengan boot-arg `-xeintelfbdpcdw`.
-  **BELUM dibangun/di-boot** (VM mati); bangun di guest dengan `build-install.sh` saat sesi berikutnya, cek log
-  "source OUI already Intel" dan slider kecerahan, lalu laporkan di #24. Patch: `patches/xeintelfb-aux-review.patch`.
+  Patch: `patches/xeintelfb-aux-review.patch`. **21 Des: dibangun dan TERPASANG** di guest lewat VM jendela
+  (`build-install.sh install`, cadangan 0.10.9 + AuxKC di `/Library/XeGfx/backup-xegfxintelfb-20261221-171828`); boot
+  tanpa passthrough memuat 0.10.10, tanpa panic. **Sesi 21 Des 17:20 (log `20261221-172033`): LOLOS di panel.** Log:
+  "AUX A (DDI A on)", "source OUI already Intel, not written", nits v1 4..400, `debug.xeintelfb_dpcd: idle`; level 175
+  dipulihkan dari NVRAM, slider diikuti (brightness-probe 175 -> 290 ...), level 154 disimpan saat mati. Pengguna: panel
+  benar-benar berubah terang/gelap. 0.10.10 kini default lab. Laporan TERKIRIM ke #24 (21 Des, komentar 7907649957), menunggu tanggapan.
+- **21 Des, kernel host 7.3.8-1:** `macos` sempat gagal karena kernel diperbarui (9 Des) tanpa restart, sehingga modul
+  `vfio-pci` kernel yang berjalan sudah terhapus (`macos cek`: "modul vfio-pci tidak ada"). Setelah restart, sesi 12:17
+  normal (stage 7, 120 Hz, iGPU kembali ke i915, suara pulih; 12 peringatan "nested irq" saat rebind CS35L41 sama
+  dengan kernel lama).
 - Ada pengguna 155H lain (#29, Huawei MateBook 14, 7d55).
 - Catatan: di fish, `$((...))` tidak ada; pakai angka desimal (0x700 = 1792) bila memberi perintah ke pengguna.
 
