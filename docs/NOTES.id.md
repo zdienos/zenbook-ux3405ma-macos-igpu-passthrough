@@ -853,6 +853,15 @@ dipin penuh 24 GB). Kembali: `sudo RAM=12288 SMP=8,sockets=1,cores=4,threads=2 ~
   normal (stage 7, 120 Hz, iGPU kembali ke i915, suara pulih; 12 peringatan "nested irq" saat rebind CS35L41 sama
   dengan kernel lama).
 - Ada pengguna 155H lain (#29, Huawei MateBook 14, 7d55).
+- **22 Des, cek upstream:** watchthelight tetap diam sejak 30 Nov (tak ada commit/rilis sejak itu). PR #28: GuishTian
+  (pihak ketiga) mengulang uji kompilasi dengan SDK 26.1 (target 13.0 hanya `__ulock_*`, target 14.4 hanya `os_sync_*`),
+  mencocokkan konstanta dengan XNU, "No defect found" (bukti tingkat kompilasi; bukti jalan = Ventura 13.7.8 di BUILD.md).
+  Belum dibalas; balasan opsional, hanya dengan persetujuan pengguna.
+- **22 Des 11:36 UTC, watchthelight membalas #24:** dump DPCD menjawab pertanyaannya (panel kita juga punya antarmuka VESA,
+  Linux membiarkannya diam). Untuk panel Legion ia akan memakai VESA, berangkat dari transfer AUX kita + tiga cek baru
+  (0x701 bit 0, OUI hanya bila beda, port dari DDI yang menyala), dengan register VESA menggantikan 0x344/0x354. PR #25
+  dan #28: "Nothing is missing from your side", keduanya menunggu build+boot di tempatnya. **Ia libur sampai 22 Januari**
+  (tanpa macOS di laptop uji): diamnya bukan masalah patch. Tidak perlu membalas atau mengirim apa pun sampai itu.
 - Catatan: di fish, `$((...))` tidak ada; pakai angka desimal (0x700 = 1792) bila memberi perintah ke pengguna.
 
 **Rujukan proyek lain (dibaca saja, tidak dipakai, tidak ada yang dijalankan):**
